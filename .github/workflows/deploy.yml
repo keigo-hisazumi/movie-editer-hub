@@ -1,0 +1,86 @@
+# GitHub Pages デプロイワークフロー（テンプレート）
+#
+# main ブランチへの PR マージ時に自動デプロイします（手動実行も可）。
+# 実プロジェクトに合わせて以下を確認してください:
+#   - ベースパスの環境変数名（VITE_BASE_PATH など）
+#   - ビルドコマンド（npm run build など）
+#   - ビルド出力ディレクトリ（scripts/publish-gh-pages.sh に渡す ./dist）
+#
+# Vite はベースパス用の環境変数を自動では読みません。`vite.config.ts` に
+# `base: process.env.VITE_BASE_PATH ?? '/'` を設定しないと、Pages 上でアセットが 404 になり画面が真っ白になります。
+#
+# package.json が存在しないリポジトリでは detect ジョブの判定によりスキップします。
+
+name: Deploy to GitHub Pages
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 本番デプロイは専用の group で直列化する（連続マージ時は待機中の古い実行が新しい実行に置き換わる）。
+# PR プレビュー（pr-preview.yml）とは group を分け、gh-pages への同時 push の競合は
+# scripts/publish-gh-pages.sh の再試行で吸収する。共通 group にすると、PR クローズ時の
+# プレビュー削除が待機中の本番デプロイを押し出してキャンセルさせてしまう。
+concurrency:
+  group: gh-pages-production
+  cancel-in-progress: false
+
+jobs:
+  detect:
+    name: Detect project
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    outputs:
+      has-package-json: ${{ steps.check.outputs.has-package-json }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: package.json の有無を判定
+        id: check
+        run: |
+          if [ -f package.json ]; then
+            echo "has-package-json=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has-package-json=false" >> "$GITHUB_OUTPUT"
+            echo "package.json が存在しないため、デプロイをスキップします"
+          fi
+
+  deploy:
+    permissions:
+      contents: write
+    needs: detect
+    if: needs.detect.outputs.has-package-json == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 連続マージで古い実行がキャンセルされても取りこぼさないよう、常に main の最新をビルドする
+          ref: ${{ github.event.pull_request.base.ref || github.ref }}
+          persist-credentials: false
+      - name: Node.js のセットアップ
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - name: 依存関係のインストール
+        run: npm ci
+      # TODO: フレームワークに合わせてベースパスの変数名を変更してください
+      - name: ビルド
+        run: npm run build
+        env:
+          NODE_ENV: production
+          VITE_BASE_PATH: /${{ github.event.repository.name }}/
+          VITE_APP_ENV: production
+      - name: GitHub Pages へのデプロイ
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # ルートを更新する（pr-* のプレビューは保持し、それ以外の古いファイルは削除する）
+        run: |
+          scripts/publish-gh-pages.sh deploy ./dist . "deploy: $(git rev-parse HEAD)"
