@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Tauri が書き出すときに、アプリの Info.plist に足すもの -->
+<plist version="1.0">
+<dict>
+  <!-- ほかの機械の本体を見張るとき（macOS 15 から許可が要る） -->
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>家の LAN にある別の機械で動いている movie-editer の本体を見張るために使います。</string>
+</dict>
+</plist>

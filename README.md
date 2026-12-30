@@ -1,76 +1,48 @@
-# Template
+# movie-editer-hub（ME Hub）
 
-このリポジトリは新しいプロジェクト用のテンプレートです。AI アシスタント向けの指示書、Issue / PR テンプレート、CI/CD の雛形、エディタ設定、各種ドット・ガバナンスファイルを含みます。
+movie-editer の本体（`shorts serve`）を、家の中の Mac から管理する常駐アプリです。アプリの名前は「ME Hub」です。
 
-## AI アシスタント運用方針
+| アプリ | 役割 | どこで動く | つなぎ方 |
+| --- | --- | --- | --- |
+| movie-editer（本体） | 処理する | 今は Mac mini、後で Ubuntu のサーバー | — |
+| **ME Hub（これ）** | 家の中から管理する | Mac（メニューバーに常駐） | 本体に直接（HTTP） |
+| ME Viewer | 外から管理する | スマホ・ブラウザ | Firebase 経由 |
+| ME Studio | 編集する | Mac（使うときだけ開く） | 本体に直接（HTTP） |
 
-このテンプレートは **Claude をメインの AI アシスタント** として利用し、**GitHub Copilot をサブツール** として併用するワークフローを想定しています。開発ルールの **正本は [`AGENTS.md`](./AGENTS.md)** で、各ツール向けの指示書はそれを参照する構成です。
+計画書：Notion の「常駐アプリと ME Studio の役割分担：計画書」。いまは段階 1（最小版）です。一覧の画面（今の ME Studio のホーム）は段階 2 でここに移し、Viewer はその画面のコードを ME Hub から読み込む形にします。
 
-| ツール | ファイル | 役割 |
-| --- | --- | --- |
-| 汎用 AI エージェント | [`AGENTS.md`](./AGENTS.md) | **正本**。すべてのルールはここに集約 |
-| Claude Code | [`CLAUDE.md`](./CLAUDE.md) | `AGENTS.md` を参照 |
+## 主な機能（段階 1）
 
-## 含まれるもの
+- **メニューバーに常駐する**。初めて起動したら「ログイン時に起動する」をオンにする（メニューと画面で切り替えられる）。ログイン時は画面を出さずに起動する。画面を閉じる・⌘Q では終わらず、終わるのはメニューの「ME Hub を終了」だけ
+- **本体の様子**：つながっているか・どのマシンか・外付けのドライブを待っているか・処理中の依頼・準備や更新の知らせを、メニューバー（アイコンの横の短い文：未接続・処理中・要準備・更新あり）と画面に出す
+- **通知**（Mac の通知センター）
+  - 依頼（トピック・カット・学習・ショート・声の作り直し）が終わった・失敗した
+  - Mac が寝ていた間に終わった依頼も、起きたときに知らせる（本体の `GET /api/jobs` から、最後に知らせたものより後に終わったものを拾う。3 件以上なら 1 つにまとめる）。最後に知らせた時刻は設定に残すので、ME Hub を起動し直しても同じものは知らせない
+  - 本体につながらない状態が 3 分続いたら 1 回だけ知らせ、またつながったら知らせる（寝ていた間は数えない）
+  - 同じ Mac の本体が自分で通知を出す設定（`/api/status` の `notify`）なら、その依頼は出さない（二重にしない）
+- **設定**：つなぐ本体の URL（空なら同じ Mac の `http://127.0.0.1:8765`）と、本体を動かす API の合言葉（本体の `~/.config/shorts/update-key`。同じ Mac の本体なら要らない）。アプリの設定フォルダの `service.json` に、自分だけが読める形で置く
+- **本体を起動し直す**（メニュー）：合言葉を付けて本体の `POST /api/service/restart` を呼ぶ（処理中なら断られる）
+- **ME Studio を開く**：メニューの「ME Studio を開く」と、画面の「Studio で開く（試し）」（動画名とトピックの番号から、リンク `mestudio://open?video=<動画名>&topic=<番号>&serve=<本体の URL>` で ME Studio にそのカットを開かせる。段階 2 で一覧の「開く」に置き換える）
+- **自分の更新**：起動の少し後と 1 日 1 回、Releases の「最新版」の `latest.json` を読み、新しい版があればメニューと画面に出す。入れるのは画面の「更新する」を押したときだけ（署名を確かめてから入れて起動し直す）
 
-### AI 向け指示書
+## 入れ方
 
-- `AGENTS.md` — **正本**（汎用 AI エージェント向け）
-- `CLAUDE.md` — Claude Code 向け（`AGENTS.md` を参照）
+GitHub の Releases の「[最新版](https://github.com/keigo-hisazumi/movie-editer-hub/releases/tag/latest)」からダウンロードします。main にマージするたびに自動で置き直します。
 
-### Issue / PR
+- Mac（Apple シリコン）：[movie-editer-hub-mac.zip](https://github.com/keigo-hisazumi/movie-editer-hub/releases/download/latest/movie-editer-hub-mac.zip)
 
-- `.github/ISSUE_TEMPLATE/` — バグ報告 / 機能要望 / 質問テンプレート
-- `.github/PULL_REQUEST_TEMPLATE.md` — PR テンプレート（日本語）
-- `.github/CODEOWNERS` — レビュー自動アサイン
-- `CONTRIBUTING.md` / `SECURITY.md` — 貢献ガイドとセキュリティポリシー
+1 回展開するとアプリが出てきます。「アプリケーション」に入れて開きます。署名していないので、初回は右クリック ▸ 開くで開きます。初めてのとき、macOS が通知とローカルネットワーク（ほかの機械の本体を見るとき）の許可を聞きます。
 
-### CI/CD
+更新ファイルは ME Studio と同じ更新用の鍵で署名します（公開鍵は `src-tauri/tauri.conf.json` の `plugins.updater.pubkey`、秘密鍵はこのリポジトリの Secrets `TAURI_SIGNING_PRIVATE_KEY`・`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`。無ければ更新ファイルを作らず、zip だけを置く）。版は `tauri.conf.json` の「メジャー.マイナー」と書き出しの CI の実行番号です。
 
-- `.github/workflows/ci.yml` — PR 時の lint / typecheck / test / build（`package.json` がある場合のみ実行）
-- `.github/workflows/actionlint.yml` — workflow 自体の Lint（公式バイナリをバージョン固定で実行。`.github/actionlint-matcher.json` でエラー行に注釈を付ける）
-- `.github/workflows/markdownlint.yml` — Markdown の書き方チェック（ルールは `.markdownlint-cli2.jsonc`、内容は `AGENTS.md` の「Markdown の書き方」）
-- `.github/workflows/codeql.yml` — セキュリティスキャン（workflow 定義は常に、JS/TS は ソースがある場合のみ解析）
-- `.github/workflows/deploy.yml` — main への PR マージ時に GitHub Pages へデプロイ
-- `.github/workflows/pr-preview.yml` — PR ごとのプレビュー環境（`pr-<番号>/`）を gh-pages にデプロイし、URL と QR コードをコメント
-- `scripts/publish-gh-pages.sh` — `deploy.yml` / `pr-preview.yml` から gh-pages へ公開・削除するスクリプト（同時 push で拒否されたら取り直して再試行する。本番とプレビューは concurrency group を分けているため、このスクリプトで競合を吸収する）
-- `.github/workflows/release-drafter.yml` + `.github/release-drafter.yml` — main へのマージごとにリリースノート草案を更新（PR タイトルの Conventional Commits プレフィックスで分類）
-- `.github/workflows/pr-title.yml` — PR タイトルが Conventional Commits 形式（例: `feat: 〜`）かを検証
-- `.github/dependabot.yml` — 依存関係の自動更新
+## 開発
 
-### 環境差異の吸収
-
-- `.editorconfig` — エディタ間のインデント／改行統一
-- `.markdownlint-cli2.jsonc` — Markdown の書き方ルール
-- `.gitattributes` — テキスト/バイナリ・改行コードの正規化
-- `.gitignore` — OS / 言語 / ビルド成果物
-- `.vscode/extensions.json`, `.vscode/settings.json` — VSCode 推奨拡張・設定
-
-### その他
-
-- `LICENSE` — MIT
-
-## 使い方
-
-1. このテンプレートから新しいリポジトリを作成（GitHub の **Use this template** ボタン、または clone）。
-2. `README.md` を `AGENTS.md` の「README の構成」に沿って書き換え、`CODEOWNERS`、`LICENSE` のプロジェクト名や著作権者を書き換える。
-3. 言語/フレームワークが決まったら以下を有効化:
-   - `.github/workflows/ci.yml` は `lint` / `type-check` / `build` の npm script を実行する（`lint` / `type-check` はスクリプトがなければスキップ、`build` は必須）。テストを追加したら Test ジョブのプレースホルダーを差し替える
-   - `.github/workflows/codeql.yml` で JS/TS 以外の言語を解析する場合は detect ジョブの判定を追加
-   - `.github/workflows/deploy.yml` / `pr-preview.yml` のベースパス変数名（既定は Vite の `VITE_BASE_PATH`）と、`scripts/publish-gh-pages.sh` に渡すビルド出力ディレクトリ（既定は `./dist`）を確認
-   - Vite の場合は `vite.config.ts` に `base: process.env.VITE_BASE_PATH ?? '/'` を追加する（未設定だと GitHub Pages 上でアセットが 404 になり画面が真っ白になる）
-   - アイコンを使う Web アプリでは、`AGENTS.md` の「アプリのアイコン」に沿って `public/icon.svg`・`pwa-assets.config.js`・`icons` スクリプトを追加する（`npm i -D @vite-pwa/assets-generator`）
-   - `.github/dependabot.yml` の対応する `package-ecosystem`（npm なら `package.json` を追加したタイミングで）のコメントアウトを外す（typescript-eslint を使わない場合は typescript の `ignore` を削除）。`package.json` がないまま npm を有効にすると、Dependabot が `/package.json not found` で失敗する
-4. **リポジトリ作成後の手動設定**（テンプレートに含められないため `README` で案内）:
-   - `main` ブランチ保護ルールを設定（PR 必須、CI パス必須、force push 禁止）
-   - GitHub Actions の権限を `Read and write` 許可（Release Drafter / GitHub Pages デプロイ / PR プレビュー用）
-   - GitHub Pages のソースを `gh-pages` ブランチに設定（`deploy.yml` / `pr-preview.yml` を使う場合）
-   - Secret スキャン / Dependabot Alerts を有効化
-
-## VSCode 環境
-
-VSCode をエディタとして使うワークフローを想定しています。`.vscode/extensions.json` に記載の拡張をインストールすると、Lint / Format / Spell check が即座に動きます。
-
-## ライセンス
-
-MIT
+- 画面：Vite + TypeScript（`src/`）。`npm ci`・`npm run type-check`・`npm test`（vitest）・`npm run build`
+- アプリ側：Tauri 2（Rust、`src-tauri/`）。`cargo clippy --all-targets -- -D warnings`・`cargo test`（Linux では WebView のライブラリが要る。`ci.yml` を参照）
+  - `service.rs`：本体の見張り・設定・合言葉付きの呼び出し（ME Studio の同じ名前のファイルから分けたもの）
+  - `notify.rs`：通知を出すかの決め方（I/O をしないのでテストしやすい）
+  - `tray.rs`：メニューバーの文
+  - `appupdate.rs`：自分の更新
+- データの形は [movie-editer-schema](https://github.com/keigo-hisazumi/movie-editer-schema)（`ServeStatus`・`JobItem` など）。版は `package.json` で main のマージコミットに pin する（タグは使わない）
+- アイコンは `src-tauri/app-icon.png`（1024×1024）から `npx tauri icon src-tauri/app-icon.png -o src-tauri/icons` で作る
+- CI：`ci.yml`（画面の型・テスト・ビルド、Rust の Lint・テスト）、`build.yml`（Mac の書き出しと Releases への配置。main への push）、`mac-runner-retry.yml`（Mac の割り当て失敗のやり直し）
