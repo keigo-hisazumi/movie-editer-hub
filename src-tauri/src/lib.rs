@@ -7,6 +7,8 @@
 //! - 画面（src/）から頼まれること：設定（`service_config`・`set_service`・`set_update_key`）、様子（`service_status`、
 //!   変わると `hub://status`）、ログイン時の起動（`autostart_enabled`・`set_autostart`）、ME Studio をリンクで開く
 //!   （`open_studio`）、自分の更新（`app_update_check`・`app_update_install`・`app_version`）
+//! - 一覧の画面のための本体への HTTP（`http_request`。本体は CORS のヘッダーを返さないので画面の fetch でなくここから）、
+//!   準備・素材のフォルダのための合言葉付きの API（`body_call`）、https のリンクを開く（`open_external`）
 //! - ME Hub は本体を動かさない（本体は Mac に単体で常駐している。後で Ubuntu のサーバーに移す）
 
 mod appupdate;
@@ -18,6 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use serde::Serialize;
 use serde_json::Value;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
@@ -41,6 +44,55 @@ pub fn error_text(status: u16, body: &[u8]) -> String {
         .ok()
         .and_then(|v| v.get("error").and_then(Value::as_str).map(str::to_string))
         .unwrap_or_else(|| format!("HTTP {status}"))
+}
+
+#[derive(Serialize)]
+struct HttpResponse {
+    status: u16,
+    body: String,
+}
+
+/// 本体の API を呼ぶ（一覧の画面から）。つながらなければ Err（理由）。HTTP のエラー（404 など）は status で返す
+#[tauri::command]
+async fn http_request(url: String, method: String, body: Option<String>, timeout_ms: u64) -> Result<HttpResponse, String> {
+    service::tls_init();
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_millis(timeout_ms.max(1)))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?;
+    let mut req = client.request(method, &url);
+    if let Some(b) = body {
+        req = req.header("Content-Type", "application/json").body(b);
+    }
+    let r = req.send().await.map_err(|e| e.to_string())?;
+    let status = r.status().as_u16();
+    let bytes = r.bytes().await.map_err(|e| e.to_string())?;
+    Ok(HttpResponse { status, body: String::from_utf8_lossy(&bytes).into_owned() })
+}
+
+/// 本体の API（/api/service/... など）を合言葉付きで呼ぶ（準備・素材のフォルダ）。HTTP のエラーは status で返す
+#[tauri::command]
+async fn body_call(app: AppHandle, method: String, path: String, body: Option<String>) -> Result<HttpResponse, String> {
+    let svc = Arc::clone(app.state::<Svc>().inner());
+    let (status, body) = tauri::async_runtime::spawn_blocking(move || svc.body_call(&method, &path, body)).await.map_err(|e| e.to_string())??;
+    Ok(HttpResponse { status, body })
+}
+
+/// 本体に起動し直してもらう（処理中・合言葉が違うなら、その理由）
+#[tauri::command]
+async fn restart_body(app: AppHandle) -> Result<(), String> {
+    let svc = Arc::clone(app.state::<Svc>().inner());
+    tauri::async_runtime::spawn_blocking(move || svc.restart_body()).await.map_err(|e| e.to_string())?
+}
+
+/// https のリンクを既定のブラウザで開く（準備の「やり方」のリンク）
+#[tauri::command]
+fn open_external(target: String) -> Result<(), String> {
+    if !target.starts_with("https://") {
+        return Err(format!("https のリンクだけ開けます：{target}"));
+    }
+    open_with(&[&target])
 }
 
 #[tauri::command]
@@ -232,6 +284,7 @@ pub fn run() {
     let hidden = std::env::args().any(|a| a == "--hidden");
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
         .manage(appupdate::AppUpdate::default())
@@ -295,6 +348,10 @@ pub fn run() {
             autostart_enabled,
             set_autostart,
             open_studio,
+            http_request,
+            body_call,
+            restart_body,
+            open_external,
             app_update_check,
             app_update_install,
             app_version
