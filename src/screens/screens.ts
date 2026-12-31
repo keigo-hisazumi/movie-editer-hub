@@ -88,7 +88,7 @@ export function removeText(topic: number, tc: TopicCut | undefined): string {
   if (tc?.memo) parts.push('ショート');
   if (tc?.learn) parts.push('学習の記録（学んだことは cut_learning.md などに残ります）');
   parts.push('Premiere のプロジェクト');
-  return `トピック ${topic} のカット（${dir}/ の中身すべて：${parts.join('・')}）をゴミ箱に移します。よいですか？\n（ゴミ箱から戻せます）`;
+  return `トピック ${topic} のカット（${dir}/ の中身すべて：${parts.join('・')}）を出力フォルダの _ゴミ箱 に移します。よいですか？\n（30 日たつと消えます。それまでは Finder で _ゴミ箱 から戻せます）`;
 }
 
 export class Screens {

@@ -9,10 +9,12 @@
 //!   （`open_studio`）、自分の更新（`app_update_check`・`app_update_install`・`app_version`）
 //! - 一覧の画面のための本体への HTTP（`http_request`。本体は CORS のヘッダーを返さないので画面の fetch でなくここから）、
 //!   準備・素材のフォルダのための合言葉付きの API（`body_call`）、https のリンクを開く（`open_external`）
+//! - Premiere の拡張パネルをこの Mac に入れる・更新する（panel.rs。`panel_check`・`panel_install`）
 //! - ME Hub は本体を動かさない（本体は Mac に単体で常駐している。後で Ubuntu のサーバーに移す）
 
 mod appupdate;
 mod notify;
+mod panel;
 mod service;
 mod tray;
 
@@ -170,6 +172,18 @@ async fn app_update_install(app: AppHandle) -> Result<(), String> {
     appupdate::install(&app).await?;
     app.state::<Quitting>().0.store(true, Ordering::SeqCst);
     app.restart();
+}
+
+/// Premiere の拡張パネルが入っているか・新しい版があるか（「準備」の項目の形）
+#[tauri::command]
+async fn panel_check() -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(panel::check).await.map_err(|e| e.to_string())
+}
+
+/// Premiere の拡張パネルの最新版を入れる（入れた版）
+#[tauri::command]
+async fn panel_install() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(panel::install).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -354,7 +368,9 @@ pub fn run() {
             open_external,
             app_update_check,
             app_update_install,
-            app_version
+            app_version,
+            panel_check,
+            panel_install
         ])
         .build(tauri::generate_context!())
         .expect("アプリを起動できません");

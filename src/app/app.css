@@ -108,7 +108,7 @@ input {
   background: var(--chip);
 }
 
-/* ホームの「削除」（ボツにしたカットをゴミ箱へ）。並ぶ「開く」より目立たせず、赤い文字にする */
+/* ホームの「削除」（ボツにしたカットを出力フォルダの _ゴミ箱 へ）。並ぶ「開く」より目立たせず、赤い文字にする */
 .vw button.danger {
   background: transparent;
   border-color: #c62828;

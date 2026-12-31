@@ -27,6 +27,10 @@ export const openStudio = (link: string): Promise<void> => invoke('open_studio',
 /** ME Hub 自身の新しい版を確かめる（Releases の latest.json）。「準備」の項目の形 */
 export const appUpdateCheck = (): Promise<EnvItem> => invoke('app_update_check');
 export const appUpdateInstall = (): Promise<void> => invoke('app_update_install');
+/** Premiere の拡張パネル（movie-editer-premiere）がこの Mac に入っているか・新しい版があるか（「準備」の項目の形） */
+export const panelCheck = (): Promise<EnvItem> => invoke('panel_check');
+/** Premiere の拡張パネルの最新版（Releases の「最新版」）をこの Mac に入れる。入れた版を返す */
+export const panelInstall = (): Promise<string> => invoke('panel_install');
 export const appVersion = (): Promise<string> => invoke('app_version');
 
 /** 本体の HTTP の返事 */
@@ -51,8 +55,8 @@ export async function httpRequest(url: string, method: string, body: string | nu
 
 /** 環境の確かめの項目の直し方（movie-editer の `shorts doctor --json` の fix。app は ME Hub 自身の更新） */
 export interface EnvFix {
-  /** auto（本体の shorts setup）・pick_folder・pick_file（選んで本体の shorts setup config に）・manual（本体の Mac で手で）・app */
-  kind: 'auto' | 'pick_folder' | 'pick_file' | 'manual' | 'app';
+  /** auto（本体の shorts setup）・pick_folder・pick_file（選んで本体の shorts setup config に）・manual（本体の Mac で手で）・app・panel（この Mac に Premiere の拡張パネルを入れる） */
+  kind: 'auto' | 'pick_folder' | 'pick_file' | 'manual' | 'app' | 'panel';
   setup?: string;
   arg?: string;
   help?: string;
