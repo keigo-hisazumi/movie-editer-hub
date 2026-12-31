@@ -210,7 +210,8 @@ describe('一覧（Viewer と同じ画面）', () => {
     del[1].click();
     await settle();
     expect(asked[0]).toContain('topic_02/');
-    expect(asked[0]).toContain('ゴミ箱');
+    expect(asked[0]).toContain('_ゴミ箱');
+    expect(asked[0]).toContain('30 日');
     expect(m.deleted).toEqual([]);
     ok = true;
     m.body.querySelectorAll<HTMLButtonElement>('button[data-delete="2"]')[0].click();

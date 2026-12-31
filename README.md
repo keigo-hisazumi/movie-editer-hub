@@ -22,7 +22,7 @@ movie-editer の本体（`shorts serve`）を、家の中の Mac から管理す
   - Mac が寝ていた間に終わった依頼も、起きたときに知らせる（本体の `GET /api/jobs` から、最後に知らせたものより後に終わったものを拾う。3 件以上なら 1 つにまとめる）。最後に知らせた時刻は設定に残すので、ME Hub を起動し直しても同じものは知らせない
   - 本体につながらない状態が 3 分続いたら 1 回だけ知らせ、またつながったら知らせる（寝ていた間は数えない）
   - 同じ Mac の本体が自分で通知を出す設定（`/api/status` の `notify`）なら、その依頼は出さない（二重にしない）
-- **一覧の画面**（ME Viewer と同じ。`src/screens/`）：元動画・出力一覧・学び、動画ごとのトピック・カット・学習・依頼。トピック・カット・学習を頼む。Hub だけのこととして、待ちの依頼の「取り消す」、カットの「削除」（ボツにした `topic_XX/` を捨てる）、「声を作り直す」、カットの「開く」（ME Studio でそのカットを開く。リンク `mestudio://open?video=<動画名>&topic=<番号>&serve=<本体の URL>`。Studio は本体の URL をリンクから覚えるので、Studio に URL の設定は要らない）
+- **一覧の画面**（ME Viewer と同じ。`src/screens/`）：元動画・出力一覧・学び、動画ごとのトピック・カット・学習・依頼。トピック・カット・学習を頼む。Hub だけのこととして、待ちの依頼の「取り消す」、カットの「削除」（ボツにした `topic_XX/` を本体の出力フォルダの `_ゴミ箱/` に移す。30 日たつと本体が消す）、「声を作り直す」、カットの「開く」（ME Studio でそのカットを開く。リンク `mestudio://open?video=<動画名>&topic=<番号>&serve=<本体の URL>`。Studio は本体の URL をリンクから覚えるので、Studio に URL の設定は要らない）
 - **準備**：本体が自分で確かめた環境（`GET /api/service/doctor`）と ME Hub 自身の更新を並べ、直す・更新するのは合言葉を付けて本体に頼む（`POST /api/service/setup`）。フォルダ・ファイルを選ぶのは本体が同じ Mac にあるときだけ
 - **Premiere の拡張パネル**：「準備」の「Premiere の拡張パネル」で、movie-editer-premiere の Releases の「最新版」（`panel.json`・`movie-editer-premiere-panel.zip`）から、この Mac の `~/Library/Application Support/Adobe/CEP/extensions/movie-editer` に入れる・更新する（SHA-256 を確かめてから入れ替え、署名していない拡張を読む設定（`PlayerDebugMode`）もする）。本体が別の Mac・サーバーにあっても入れられる（前は本体の `shorts setup premiere`）
 - **設定**：つなぐ本体の URL（空なら同じ Mac の `http://127.0.0.1:8765`）と、本体を動かす API の合言葉（本体の `~/.config/shorts/update-key`。同じ Mac の本体なら要らない）。アプリの設定フォルダの `service.json` に、自分だけが読める形で置く
