@@ -68,8 +68,5 @@ __screenshots__/
 .vercel
 .wrangler
 
-# アプリのアイコン（public/icon.svg から npm run icons で生成する。AGENTS.md「アプリのアイコン」参照）
-public/favicon.ico
-public/pwa-*x*.png
-public/maskable-icon-*x*.png
-public/apple-touch-icon-*x*.png
+# アプリの確かめ（--self-check）の結果
+self-check.log

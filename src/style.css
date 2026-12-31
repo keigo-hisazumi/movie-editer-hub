@@ -1,0 +1,65 @@
+/* ME Hub の画面（Studio・Viewer と同じく暗い色） */
+:root {
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif;
+  font-size: 14px;
+  background: #1c1d21;
+  color: #e6e8ee;
+}
+body {
+  margin: 0;
+  padding: 16px 20px 24px;
+}
+h1 {
+  font-size: 18px;
+  margin: 0 0 12px;
+}
+h2 {
+  font-size: 14px;
+  margin: 0 0 8px;
+  color: #9aa0ad;
+}
+section {
+  border-top: 1px solid #33353c;
+  padding: 12px 0;
+}
+ul {
+  margin: 0;
+  padding-left: 18px;
+}
+label {
+  display: block;
+  margin: 8px 0 2px;
+}
+label.check {
+  margin-top: 12px;
+}
+input[type='text'],
+input[type='password'],
+input[type='number'] {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 5px 8px;
+  background: #2a2c33;
+  color: inherit;
+  border: 1px solid #3d404a;
+  border-radius: 6px;
+}
+input[type='number'] {
+  width: 8em;
+}
+button {
+  padding: 5px 12px;
+  background: #2f6f86;
+  color: #fff;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.hint {
+  margin: 2px 0;
+  color: #8a909c;
+  font-size: 12px;
+}

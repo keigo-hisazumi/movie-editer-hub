@@ -1,0 +1,32 @@
+[package]
+name = "movie-editer-hub"
+version = "0.1.0"
+description = "movie-editer の本体を Mac から管理する常駐アプリ（本体の様子・通知・設定）"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "hub_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-updater = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# 本体は LAN の中の http だけなので TLS は入れない
+reqwest = { version = "0.13", default-features = false }
+# tauri-plugin-updater が reqwest を rustls（暗号の実装なし）で使うので、ring を入れて起動時に登録する（しないと Client を作るときに落ちる）
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
