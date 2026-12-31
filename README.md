@@ -9,9 +9,11 @@ movie-editer の本体（`shorts serve`）を、家の中の Mac から管理す
 | ME Viewer | 外から管理する | スマホ・ブラウザ | Firebase 経由 |
 | ME Studio | 編集する | Mac（使うときだけ開く） | 本体に直接（HTTP） |
 
-計画書：Notion の「常駐アプリと ME Studio の役割分担：計画書」。いまは段階 1（最小版）です。一覧の画面（今の ME Studio のホーム）は段階 2 でここに移し、Viewer はその画面のコードを ME Hub から読み込む形にします。
+計画書：Notion の「常駐アプリと ME Studio の役割分担：計画書」。いまは段階 2 です（一覧の画面を ME Studio のホームからここに移し、Studio は編集だけになった）。
 
-## 主な機能（段階 1）
+**一覧の画面の正本はこのリポジトリ**（`src/screens/`）です。ME Viewer は `package.json` でこのリポジトリをコミットで pin して、同じ画面のコードを読み込みます。画面を直したら、Viewer の pin も上げます（上げるまで Viewer は前の画面のまま）。
+
+## 主な機能
 
 - **メニューバーに常駐する**。初めて起動したら「ログイン時に起動する」をオンにする（メニューと画面で切り替えられる）。ログイン時は画面を出さずに起動する。画面を閉じる・⌘Q では終わらず、終わるのはメニューの「ME Hub を終了」だけ
 - **本体の様子**：つながっているか・どのマシンか・外付けのドライブを待っているか・処理中の依頼・準備や更新の知らせを、メニューバー（アイコンの横の短い文：未接続・処理中・要準備・更新あり）と画面に出す
@@ -20,9 +22,12 @@ movie-editer の本体（`shorts serve`）を、家の中の Mac から管理す
   - Mac が寝ていた間に終わった依頼も、起きたときに知らせる（本体の `GET /api/jobs` から、最後に知らせたものより後に終わったものを拾う。3 件以上なら 1 つにまとめる）。最後に知らせた時刻は設定に残すので、ME Hub を起動し直しても同じものは知らせない
   - 本体につながらない状態が 3 分続いたら 1 回だけ知らせ、またつながったら知らせる（寝ていた間は数えない）
   - 同じ Mac の本体が自分で通知を出す設定（`/api/status` の `notify`）なら、その依頼は出さない（二重にしない）
+- **一覧の画面**（ME Viewer と同じ。`src/screens/`）：元動画・出力一覧・学び、動画ごとのトピック・カット・学習・依頼。トピック・カット・学習を頼む。Hub だけのこととして、待ちの依頼の「取り消す」、カットの「削除」（ボツにした `topic_XX/` を捨てる）、「声を作り直す」、カットの「開く」（ME Studio でそのカットを開く。リンク `mestudio://open?video=<動画名>&topic=<番号>&serve=<本体の URL>`。Studio は本体の URL をリンクから覚えるので、Studio に URL の設定は要らない）
+- **準備**：本体が自分で確かめた環境（`GET /api/service/doctor`）と ME Hub 自身の更新を並べ、直す・更新するのは合言葉を付けて本体に頼む（`POST /api/service/setup`）。フォルダ・ファイルを選ぶのは本体が同じ Mac にあるときだけ
 - **設定**：つなぐ本体の URL（空なら同じ Mac の `http://127.0.0.1:8765`）と、本体を動かす API の合言葉（本体の `~/.config/shorts/update-key`。同じ Mac の本体なら要らない）。アプリの設定フォルダの `service.json` に、自分だけが読める形で置く
 - **本体を起動し直す**（メニュー）：合言葉を付けて本体の `POST /api/service/restart` を呼ぶ（処理中なら断られる）
-- **ME Studio を開く**：メニューの「ME Studio を開く」と、画面の「Studio で開く（試し）」（動画名とトピックの番号から、リンク `mestudio://open?video=<動画名>&topic=<番号>&serve=<本体の URL>` で ME Studio にそのカットを開かせる。段階 2 で一覧の「開く」に置き換える）
+- **素材のフォルダ**（設定の中）：BGM・効果音・画像などのフォルダと、使う画像のフォルダ。変えるのは本体に頼む（本体が同じ Mac にあるときだけ）
+- **ME Studio を開く**：メニューの「ME Studio を開く」（前回のカットが開く）と、一覧のカットの「開く」
 - **自分の更新**：起動の少し後と 1 日 1 回、Releases の「最新版」の `latest.json` を読み、新しい版があればメニューと画面に出す。入れるのは画面の「更新する」を押したときだけ（署名を確かめてから入れて起動し直す）
 
 ## 入れ方
@@ -38,6 +43,8 @@ GitHub の Releases の「[最新版](https://github.com/keigo-hisazumi/movie-ed
 ## 開発
 
 - 画面：Vite + TypeScript（`src/`）。`npm ci`・`npm run type-check`・`npm test`（vitest）・`npm run build`
+  - `src/screens/`：一覧の画面（Hub と Viewer で同じ）。`screens.ts` が描いてボタンを受け、データは渡された窓口（`ScreenPort`）から読む。Hub だけのボタンは「できること」（`ScreenActions`）があるときだけ描く。この中ではデータの取り方（API・Firestore）と Tauri を使わない（Viewer が読み込むため）。`window.confirm` も使わない（確かめは渡された `ask`）
+  - `src/app/`：Hub だけの所（本体の API の窓口 `port.ts`・準備 `prepare.ts`・素材のフォルダ `folders.ts`・画面の枠 `home.ts`）
 - アプリ側：Tauri 2（Rust、`src-tauri/`）。`cargo clippy --all-targets -- -D warnings`・`cargo test`（Linux では WebView のライブラリが要る。`ci.yml` を参照）
   - `service.rs`：本体の見張り・設定・合言葉付きの呼び出し（ME Studio の同じ名前のファイルから分けたもの）
   - `notify.rs`：通知を出すかの決め方（I/O をしないのでテストしやすい）

@@ -14,9 +14,9 @@
       {
         "label": "main",
         "title": "ME Hub",
-        "width": 520,
-        "height": 720,
-        "minWidth": 420,
+        "width": 1100,
+        "height": 820,
+        "minWidth": 640,
         "minHeight": 480,
         "visible": false
       }

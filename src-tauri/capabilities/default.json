@@ -1,9 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "メインのウィンドウに許すこと（本体の様子の知らせを受ける）",
+  "description": "メインのウィンドウに許すこと（本体の様子の知らせを受ける・素材のフォルダを選ぶダイアログ）",
   "windows": ["main"],
   "permissions": [
-    "core:default"
+    "core:default",
+    "dialog:allow-open"
   ]
 }
