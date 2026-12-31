@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { invoke } from '@tauri-apps/api/core';
 
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
@@ -6,7 +7,8 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }));
 
 import type { EnvItem } from '../src/lib/native';
 import { upkeepNotice } from '../src/app/home';
-import { doctorNotice, fixLabel } from '../src/app/prepare';
+import { doctorNotice, fixLabel, Prepare } from '../src/app/prepare';
+import type { Api } from '../src/app/api';
 
 const item = (id: string, status: EnvItem['status'], required: boolean, fix: EnvItem['fix']): EnvItem => ({
   id,
@@ -28,6 +30,42 @@ describe('準備', () => {
     expect(fixLabel(item('output', 'ok', true, { kind: 'pick_folder', setup: 'config', arg: '--output-root' }))).toBe('変える');
     expect(fixLabel(item('firebase', 'ok', false, { kind: 'pick_file', setup: 'config', arg: '--firebase-key' }))).toBe('変える');
     expect(fixLabel(item('x', 'skip', false, { kind: 'auto', setup: 'venv' }))).toBeNull();
+    expect(fixLabel(item('premiere-panel', 'missing', false, { kind: 'panel' }))).toBe('入れる');
+    expect(fixLabel({ ...item('premiere-panel', 'warn', false, { kind: 'panel' }), detail: '新しい版 0.2.3 があります' })).toBe('更新する');
+    expect(fixLabel({ ...item('premiere-panel', 'warn', false, { kind: 'panel' }), detail: '0.2.2。署名していない…' })).toBe('直す');
+    expect(fixLabel(item('premiere-panel', 'ok', false, null))).toBeNull();
+  });
+
+  it('Premiere の拡張パネルは ME Hub がこの Mac に入れる（本体の premiere の項目は出さない）', async () => {
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    let installed = '';
+    const calls: string[] = [];
+    vi.mocked(invoke).mockImplementation((async (cmd: string) => {
+      calls.push(cmd);
+      if (cmd === 'body_call') {
+        const report = { checked: null, quick: false, checking: false, ok: true, error: '', items: [item('premiere', 'missing', false, { kind: 'auto', setup: 'premiere' })] };
+        return { status: 200, body: JSON.stringify(report) };
+      }
+      if (cmd === 'app_update_check') return item('app-update', 'ok', false, null);
+      if (cmd === 'panel_check')
+        return installed ? { ...item('premiere-panel', 'ok', false, null), detail: `${installed}（最新）` } : item('premiere-panel', 'missing', false, { kind: 'panel' });
+      if (cmd === 'panel_install') {
+        installed = '0.2.2';
+        return installed;
+      }
+      throw new Error(cmd);
+    }) as typeof invoke);
+    const p = new Prepare({ api: () => ({ base: 'http://127.0.0.1:8765' }) as Api, reconnect: async () => true });
+    await p.load();
+    const rows = () => [...p.el.querySelectorAll<HTMLElement>('.item')].map((r) => r.querySelector('.title')!.textContent);
+    expect(rows()).toEqual(['premiere-panel', 'app-update']);
+    const button = p.el.querySelector<HTMLButtonElement>('.item .fix')!;
+    expect(button.textContent).toBe('入れる');
+    button.click();
+    await vi.waitFor(() => expect(p.el.querySelector('.msg')!.textContent).toContain('0.2.2 を入れました'));
+    expect(calls).toContain('panel_install');
+    expect(p.el.querySelector('.item .detail')!.textContent).toBe('0.2.2（最新）');
+    delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
   });
 
   it('本体の確かめの結果の知らせ', () => {

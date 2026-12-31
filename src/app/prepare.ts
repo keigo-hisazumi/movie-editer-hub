@@ -6,12 +6,14 @@
  *   出力フォルダは前の中身を新しい所に写してから変える（前のものは消さない））
  * - manual：「やり方」（本体の Mac でやること。コマンドのコピー・リンク）
  * - app：「更新する」（ME Hub 自身の新しい版を入れて起動し直す。本体は止まらない）
+ * - panel：「入れる」「更新する」（Premiere の拡張パネルを、Releases の「最新版」からこの Mac に入れる。2026-12-31 に本体の
+ *   `shorts setup premiere` から移した。Premiere はこの Mac で動くので、本体が別の Mac・サーバーでも入れられる）
  * 上の「準備」で開く（設定と同じく一覧と入れ替わり、「一覧へ」か Esc で戻る）。（2026-12-31 に ME Studio から移した）
  */
 import { domDialogs } from './dialogs';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import type { DoctorReport, SetupTask } from 'movie-editer-schema';
-import { appUpdateCheck, appUpdateInstall, bodyDoctor, bodySetup, bodySetupState, inTauri, openExternal, type EnvItem } from '../lib/native';
+import { appUpdateCheck, appUpdateInstall, bodyDoctor, bodySetup, bodySetupState, inTauri, openExternal, panelCheck, panelInstall, type EnvItem } from '../lib/native';
 import { esc } from '../screens/format';
 import { isLocal, type Api } from './api';
 
@@ -39,6 +41,8 @@ export function fixLabel(i: EnvItem): string | null {
       return 'やり方';
     case 'app':
       return '更新する';
+    case 'panel':
+      return i.status === 'missing' ? '入れる' : i.detail.startsWith('新しい版') ? '更新する' : '直す';
   }
   return null;
 }
@@ -76,6 +80,7 @@ export class Prepare {
   private readonly msg: HTMLElement;
   private items: EnvItem[] = [];
   private appItem: EnvItem | null = null;
+  private panelItem: EnvItem | null = null;
   private running = false;
 
   constructor(private readonly host: PrepareHost) {
@@ -123,6 +128,7 @@ export class Prepare {
         r = await bodyDoctor();
       }
       if (inTauri() && (recheck || !this.appItem)) this.appItem = await appUpdateCheck().catch(() => null);
+      if (inTauri()) this.panelItem = await panelCheck().catch(() => null);
       this.show(r);
       running = (await bodySetupState().catch(() => null))?.task ?? null;
     } catch (e) {
@@ -135,7 +141,9 @@ export class Prepare {
   }
 
   show(r: DoctorReport): void {
-    this.items = [...(r.items as EnvItem[]), ...(this.appItem ? [this.appItem] : [])];
+    // パネルは ME Hub が入れる（前の本体が出す premiere の項目は、ME Hub の項目があれば出さない）
+    const body = (r.items as EnvItem[]).filter((i) => !(this.panelItem && i.id === 'premiere'));
+    this.items = [...body, ...(this.panelItem ? [this.panelItem] : []), ...(this.appItem ? [this.appItem] : [])];
     const missing = this.items.filter((i) => i.required && i.status !== 'ok');
     const when = r.checked ? `（本体が ${new Date(r.checked).toLocaleString('ja-JP')} に確かめたもの${r.quick ? '。更新はまだ確かめていません' : ''}）` : '';
     this.msg.innerHTML = r.error
@@ -208,6 +216,21 @@ export class Prepare {
       } catch (e) {
         this.setBusy(false);
         this.msg.innerHTML = `<span class="warn">更新できませんでした：${esc(String(e))}</span>`;
+      }
+      return;
+    }
+    if (f.kind === 'panel') {
+      this.setBusy(true);
+      this.msg.textContent = `${i.title}：最新の版を入れています…`;
+      try {
+        const v = await panelInstall();
+        this.panelItem = await panelCheck().catch(() => null);
+        this.setBusy(false);
+        await this.load();
+        this.msg.textContent = `Premiere の拡張パネル ${v} を入れました。Premiere を開いていたら起動し直してください`;
+      } catch (e) {
+        this.setBusy(false);
+        this.msg.innerHTML = `<span class="warn">パネルを入れられませんでした：${esc(e instanceof Error ? e.message : String(e))}</span>`;
       }
       return;
     }
