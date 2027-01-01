@@ -19,9 +19,10 @@ export function folderSettingsHtml(s: FolderSettings): string {
       const where = f.path
         ? `<span class="path${f.exists ? '' : ' warn'}">${esc(f.path)}${f.exists ? '' : '（見つかりません）'}</span>`
         : '<span class="muted">未設定（使わない）</span>';
-      return `<div class="row folder" data-key="${esc(f.key)}"><span class="name">${esc(f.title)}</span>${where}
-        <button type="button" class="small pick-folder" data-arg="${esc(f.arg)}" data-title="${esc(f.title)}">変える…</button>
-        ${f.path ? `<button type="button" class="small clear-folder" data-arg="${esc(f.arg)}">使わない</button>` : ''}</div>`;
+      return `<div class="item folder" data-key="${esc(f.key)}"><span class="title">${esc(f.title)}</span><span class="detail">${where}</span>
+        <span class="act"><button type="button" class="pick-folder" data-arg="${esc(f.arg)}" data-title="${esc(f.title)}">変える…</button>${
+          f.path ? `<button type="button" class="clear-folder" data-arg="${esc(f.arg)}">使わない</button>` : ''
+        }</span></div>`;
     })
     .join('');
   const img = s.image_folders;
@@ -37,10 +38,10 @@ export function folderSettingsHtml(s: FolderSettings): string {
         .join('')
     : '<span class="muted small">画像のフォルダにサブフォルダがありません</span>';
   return `${rows}
-    <label>使う画像のフォルダ</label>
-    <div class="muted small">選んだフォルダの中の画像だけを、ショートを作るときに選びます（1 つも選ばなければすべて）</div>
-    <div class="image-folders">${checks}</div>
-    <div class="row"><button type="button" class="small save-image-folders" data-arg="${esc(img.arg)}">使う画像のフォルダを保存</button></div>`;
+    <div class="item"><span class="title">使う画像のフォルダ</span>
+      <div class="detail"><div class="muted small">選んだフォルダの中の画像だけを、ショートを作るときに選びます（1 つも選ばなければすべて）</div>
+      <div class="image-folders">${checks}</div></div>
+      <span class="act"><button type="button" class="save-image-folders" data-arg="${esc(img.arg)}">保存</button></span></div>`;
 }
 
 /** チェックした画像のフォルダ（親を選んだら、その下のフォルダは書かない） */
@@ -60,8 +61,8 @@ export class FolderSettingsView {
     private readonly reload: () => Promise<void>,
   ) {
     this.el = document.createElement('div');
-    this.el.className = 'settings folder-settings';
-    this.el.innerHTML = '<label>素材のフォルダ</label><div class="body"></div><div class="msg muted small"></div>';
+    this.el.className = 'folder-settings';
+    this.el.innerHTML = '<h3>素材のフォルダ</h3><div class="msg muted small"></div><div class="items body"></div>';
     this.body = this.el.querySelector('.body')!;
     this.msg = this.el.querySelector('.msg')!;
     this.el.addEventListener('click', (e) => {
@@ -84,7 +85,7 @@ export class FolderSettingsView {
         this.msg.textContent = '素材のフォルダは、本体のある Mac の ME Hub で変えます（選んだフォルダはこの Mac のパスになるため）';
       }
     } catch (e) {
-      this.body.replaceChildren();
+      this.body.innerHTML = '<div class="item"><span class="muted">読めませんでした</span></div>';
       this.msg.textContent = `読めませんでした（本体が古いときは movie-editer を更新してください）：${String(e)}`;
     }
   }

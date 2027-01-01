@@ -97,6 +97,8 @@ input {
 .home {
   height: 100%;
   overflow: auto;
+  /* スクロールバーが出るタブと出ないタブで幅が変わらないように、いつも場所を取っておく */
+  scrollbar-gutter: stable;
   color-scheme: dark;
 }
 
@@ -130,25 +132,93 @@ input {
   accent-color: var(--accent);
 }
 
-/* 設定の画面（上の「設定」で一覧と入れ替える） */
-.vw .conn {
-  margin: 4px 0 16px;
+/* ゴミ箱・準備・設定の画面（.panel）：見出しの行（.conn-head）・小見出し（h3）・枠の中の行（.items > .item）。
+ * 一覧のタブ（動画一覧など）の見出しも同じ高さ・同じ位置にする */
+.vw .panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 16px;
+  font-size: 13px;
 }
 
-.vw .conn[hidden] {
+.vw .panel .msg:empty {
   display: none;
 }
 
-.vw .conn-head {
+/* 見出しの行と枠の中のボタンは同じ大きさ（見出しの高さがタブで変わらないように） */
+.vw .conn-head button,
+.vw .panel .item button {
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.vw .panel[hidden] {
+  display: none;
+}
+
+.vw .conn-head,
+.vw .pages > div > h2:first-child {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 12px;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  font-size: 18px;
+}
+
+.vw .pages > div > h2:first-child {
+  margin-bottom: 10px;
 }
 
 .vw .conn-head h2 {
   margin: 0;
+  padding: 0;
   font-size: 18px;
+  line-height: inherit;
+}
+
+.vw .panel h3 {
+  margin: 6px 0 -4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.vw .panel .items {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 12px;
+}
+
+.vw .panel .item {
+  display: grid;
+  grid-template-columns: 220px 1fr max-content;
+  gap: 4px 10px;
+  align-items: center;
+  min-height: 34px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.vw .panel .item:last-child {
+  border-bottom: none;
+}
+
+.vw .panel .item .act {
+  display: flex;
+  gap: 6px;
+}
+
+.vw .panel .item .detail {
+  min-width: 0;
+}
+
+.vw .panel .item .detail input:not([type='checkbox']) {
+  width: 100%;
 }
 
 .vw .conn-head .grow {
@@ -200,16 +270,10 @@ input {
 }
 
 .vw .settings {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 8px 12px;
-  align-items: center;
-  font-size: 13px;
-}
-
-.vw .settings .row {
   display: flex;
-  gap: 6px;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
 }
 
 .vw .settings [hidden] {
@@ -220,9 +284,6 @@ input {
   margin-top: 10px;
 }
 
-.vw .settings .row {
-  align-items: center;
-}
 
 .vw .settings select {
   font: inherit;
@@ -245,7 +306,6 @@ input {
 }
 
 .vw .settings input {
-  flex: 1;
   font: inherit;
   padding: 5px 8px;
   border-radius: 6px;
@@ -364,46 +424,10 @@ input {
   color: var(--error);
 }
 
-.prepare {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 4px 0 16px;
-}
-
-.prepare[hidden] {
-  display: none;
-}
-
-.prepare h2 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.prepare h3 {
-  margin: 10px 0 4px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.prepare .items {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 4px 12px 10px;
-}
-
+/* 準備の行は先頭に ✓ ✗ の印 */
 .prepare .item {
-  display: grid;
   grid-template-columns: 18px 220px 1fr max-content;
-  gap: 4px 10px;
   align-items: start;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.prepare .item:last-child {
-  border-bottom: none;
 }
 
 .prepare .item .mark {
@@ -473,16 +497,9 @@ input {
 
 /* 素材のフォルダ（folders.ts）：1 行に 名前・フォルダ・ボタン */
 .vw .folder-settings {
-  display: block;
-  margin-top: 10px;
-}
-
-.vw .folder-settings .row.folder {
-  display: grid;
-  grid-template-columns: 14em 1fr auto auto;
-  gap: 6px;
-  align-items: center;
-  margin: 4px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .vw .folder-settings .path {
@@ -510,8 +527,6 @@ input {
   font-size: 13px;
 }
 
-/* タブの一覧の見出しを、ゴミ箱・準備・設定の見出しと同じ高さにする */
-.vw .pages > div > h2:first-child {
-  margin-top: 4px;
-  padding-top: 0;
+.vw .panel .item .service {
+  margin: 0;
 }

@@ -10,6 +10,7 @@ header .crumb{font-weight:600}
 nav.tabs{display:flex;gap:4px;flex-wrap:wrap}
 nav.tabs a{padding:4px 10px;border-radius:6px;color:var(--fg)}
 nav.tabs a:hover{background:var(--chip);text-decoration:none}
+nav.tabs a.on{background:var(--chip);color:var(--fg);font-weight:600}
 main{max-width:1080px;margin:0 auto;padding:16px}
 h1{font-size:22px;margin:8px 0 16px}h2{font-size:18px;margin:28px 0 10px;padding-top:8px}
 .muted{color:var(--muted)}.small{font-size:13px}

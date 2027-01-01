@@ -50,12 +50,12 @@ export class TrashView {
 
   constructor(private readonly host: TrashHost) {
     this.el = document.createElement('section');
-    this.el.className = 'trash';
+    this.el.className = 'trash panel';
     this.el.hidden = true;
     this.el.innerHTML = `
       <div class="conn-head"><h2>ゴミ箱</h2><span class="grow"></span><button type="button" class="reload">読み直す</button></div>
-      <div class="items"></div>`;
-    this.list = this.el.querySelector('.items')!;
+      <div class="list"></div>`;
+    this.list = this.el.querySelector('.list')!;
     this.el.querySelector('.reload')!.addEventListener('click', () => void this.load());
     this.list.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-restore]');
