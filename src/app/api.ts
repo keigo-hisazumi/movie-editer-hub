@@ -3,10 +3,10 @@
  * 合言葉の要る API（準備・起動し直す）は Rust の側（body_call）で呼ぶ（src/lib/native.ts）。
  * 編集（edit.json・ショート）の API は ME Studio が使う（Hub は使わない）
  */
-import type { JobItem, LearningDoc, ServeStatus, SourceItem, VideoDoc } from 'movie-editer-schema';
+import type { JobItem, LearningDoc, ServeStatus, SourceItem, TrashItem, TrashRestore, VideoDoc } from 'movie-editer-schema';
 import { httpRequest, type HttpResponse } from '../lib/native';
 
-export type { JobItem, LearningDoc, SourceItem, VideoDoc };
+export type { JobItem, LearningDoc, SourceItem, TrashItem, VideoDoc };
 export type JobAction = 'topics' | 'cut' | 'learn' | 'short' | 'voice';
 
 export const TIMEOUT_MS = 15_000;
@@ -101,6 +101,16 @@ export class Api {
   /** ボツにしたカット（topic_XX/ まるごと）を捨てる（そのトピックの依頼が待ち・処理中なら ApiError 409。前の serve は 404） */
   deleteTopic(name: string, topic: number): Promise<{ deleted: string; trash: string | null }> {
     return this.call(`/api/v/${part(name)}/t/${topic}`, 'DELETE');
+  }
+
+  /** 出力フォルダの _ゴミ箱 にあるもの（新しく移した順。前の本体は ApiError 404） */
+  trash(): Promise<TrashItem[]> {
+    return this.call('/api/trash');
+  }
+
+  /** ゴミ箱のものを元の場所に戻す（元の場所に同じ名前のものがあれば ApiError 409） */
+  restoreTrash(id: string): Promise<TrashRestore> {
+    return this.call('/api/trash/restore', 'POST', { id });
   }
 
   /** 出力一覧（Viewer が Firestore の videos から読むものと同じ VideoDoc） */

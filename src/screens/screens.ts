@@ -52,6 +52,14 @@ type ErrKey = 'sources' | 'videos' | 'learning' | 'video';
 
 export type Route = { kind: 'index' } | { kind: 'video'; name: string };
 
+/** 一覧のページの 3 つの箱（tabbed のときは 1 つずつ出す） */
+export type IndexTab = 'sources' | 'outputs' | 'learning';
+export const INDEX_TABS: [IndexTab, string][] = [
+  ['sources', '元動画'],
+  ['outputs', '出力一覧'],
+  ['learning', '学習'],
+];
+
 export interface ScreenOptions {
   port: ScreenPort;
   actions?: ScreenActions;
@@ -69,6 +77,10 @@ export interface ScreenOptions {
   sourcesNote?: string;
   /** リンク（?v=…）を画面の中で移る（Hub）。false ならブラウザが移る（Viewer） */
   navigate?: boolean;
+  /** 一覧のページを 3 つの箱の 1 つずつにする（Hub。どれを出すかは tab。上の # の移動先は出さない）。false なら縦に並べる（Viewer） */
+  tabbed?: boolean;
+  /** tabbed で、出す箱が画面の中のリンク（#learning など）で変わった（Hub は上のタブを合わせる） */
+  onTab?(tab: IndexTab): void;
   /** 動画ページのタブの題が変わった（Viewer はタブの題にする） */
   onTitle?(name: string | null): void;
 }
@@ -96,6 +108,8 @@ export class Screens {
   readonly nav: HTMLElement;
   readonly body: HTMLElement;
   route: Route = { kind: 'index' };
+  /** tabbed のとき、一覧のページで出す箱（Hub のタブ） */
+  tab: IndexTab = 'sources';
   private stops: Stop[] = [];
   private stopTrack: Stop = () => undefined;
   private folds: FoldState | null = null;
@@ -173,6 +187,14 @@ export class Screens {
     this.draw();
   }
 
+  /** tabbed のとき、一覧のページの出す箱を変える（動画のページにいれば一覧に戻る） */
+  setTab(tab: IndexTab): void {
+    this.tab = tab;
+    if (this.route.kind === 'index') this.draw();
+    else this.go({ kind: 'index' });
+    this.body.closest('.vw')?.scrollTo?.(0, 0);
+  }
+
   /** 見張りをやめる */
   stop(): void {
     this.stops.forEach((s) => s());
@@ -182,7 +204,16 @@ export class Screens {
   }
 
   private drawFrame(crumbs: [string, string | null][], tabs: [string, string][]): void {
-    this.crumb.innerHTML = [this.opts.home as [string, string | null], ...crumbs]
+    // tabbed：一覧のページではパンくずを出さない（上のタブが代わり）。動画のページの先頭は今のタブ（戻るとそのタブ）
+    const home: [string, string | null] = this.opts.tabbed
+      ? [INDEX_TABS.find(([t]) => t === this.tab)![1], '?']
+      : this.opts.home;
+    if (this.opts.tabbed && !crumbs.length) {
+      this.crumb.innerHTML = '';
+      this.nav.innerHTML = '';
+      return;
+    }
+    this.crumb.innerHTML = [home, ...crumbs]
       .map(([t, u]) => (u !== null ? `<a href="${esc(u)}">${esc(t)}</a>` : esc(t)))
       .join(' / ');
     this.nav.innerHTML = tabs.length ? '<nav class=tabs>' + tabs.map(([t, a]) => `<a href="#${esc(a)}">${esc(t)}</a>`).join('') + '</nav>' : '';
@@ -203,7 +234,7 @@ export class Screens {
     return this.route.kind === 'index' ? this.videos !== undefined : this.video !== undefined;
   }
 
-  /** 一覧のページ：元動画・出力一覧・学びの 3 つの箱を、それぞれ変わったときだけ描き直す */
+  /** 一覧のページ：元動画・出力一覧・学びの 3 つの箱を、それぞれ変わったときだけ描き直す（tabbed なら tab の箱だけ見せる） */
   private drawIndex(): void {
     this.drawFrame([], [
       ['元動画', 'sources'],
@@ -212,6 +243,9 @@ export class Screens {
     ]);
     if (!this.body.querySelector(':scope > #sources-box')) {
       this.body.innerHTML = '<div id=sources-box></div><div id=outputs-box></div><div id=learning-box></div>';
+    }
+    for (const [t] of INDEX_TABS) {
+      this.body.querySelector<HTMLElement>(`:scope > #${t}-box`)!.hidden = !!this.opts.tabbed && t !== this.tab;
     }
     const box = (id: string, html: string) => {
       const el = this.body.querySelector<HTMLElement>(`:scope > #${id}`)!;
@@ -298,6 +332,14 @@ export class Screens {
     if (a) {
       const href = a.getAttribute('href') ?? '';
       if (href.startsWith('#')) {
+        // tabbed：一覧の箱（#learning など）へのリンクは、その箱のタブに移る
+        const tab = INDEX_TABS.find(([t]) => t === href.slice(1))?.[0];
+        if (this.opts.tabbed && tab && this.opts.navigate) {
+          ev.preventDefault();
+          this.setTab(tab);
+          this.opts.onTab?.(tab);
+          return;
+        }
         // ページの中の移動：行き先がたたんであれば開く
         const el = reveal(decodeURIComponent(href.slice(1)));
         if (this.opts.navigate) {

@@ -1,8 +1,10 @@
 /**
- * ME Hub の画面：一覧（src/screens/。ME Viewer と同じ画面）と、Hub だけの「準備」「設定」と本体の様子。
- * （2026-12-31 に ME Studio のホームから移した。Studio は編集だけになった）
- * - 一覧：元動画・出力一覧・学び／動画ごとのページ。依頼を出す・取り消す・カットを捨てる・声を作り直す・
+ * ME Hub の画面：上のタブ「元動画」「出力一覧」「学習」「ゴミ箱」「準備」「設定」と本体の様子。
+ * （2026-12-31 に ME Studio のホームから移した。Studio は編集だけになった。2027-01-01 にタブに分けた）
+ * - 元動画・出力一覧・学習：ME Viewer と同じ画面（src/screens/。Viewer は縦に並べ、Hub は 1 つずつ出す）と、
+ *   動画ごとのページ。依頼を出す・取り消す・カットを捨てる・声を作り直す・
  *   カットを ME Studio で開く（mestudio:// のリンク。本体の URL も渡すので、Studio に URL の設定は要らない）
+ * - ゴミ箱：「削除」したカットの一覧と、元の場所に戻す（trash.ts）
  * - 準備：本体が確かめた環境と、直すのを本体に頼むボタン（prepare.ts）
  * - 設定：本体の URL・合言葉・ログイン時に起動する・素材のフォルダ（folders.ts）・このアプリの版
  * - 本体の様子の 1 行（つながっているか・外付けのドライブ・処理中）と、準備の知らせ
@@ -24,7 +26,7 @@ import {
 } from '../lib/native';
 import { statusLines, type HubStatus } from '../lib/status';
 import { esc } from '../screens/format';
-import { Screens, type Route } from '../screens/screens';
+import { INDEX_TABS, Screens, type IndexTab, type Route } from '../screens/screens';
 import viewerCss from '../screens/style.css?raw';
 import { Api, ApiError, isLocal } from './api';
 import { domDialogs } from './dialogs';
@@ -32,6 +34,12 @@ import { FolderSettingsView } from './folders';
 import { ApiPort } from './port';
 import { Prepare } from './prepare';
 import { scopeCss } from './scope-css';
+import { TrashView } from './trash';
+
+/** 上のタブ（元動画・出力一覧・学習は一覧の画面、ほかは Hub だけの画面） */
+export type HubTab = IndexTab | 'trash' | 'prepare' | 'settings';
+type Panel = 'trash' | 'prepare' | 'settings';
+export const HUB_TABS: [HubTab, string][] = [...INDEX_TABS, ['trash', 'ゴミ箱'], ['prepare', '準備'], ['settings', '設定']];
 
 export const DEFAULT_URL = 'http://127.0.0.1:8765';
 
@@ -77,6 +85,9 @@ export class Home {
   readonly screens: Screens;
   readonly port: ApiPort;
   readonly prepare: Prepare;
+  readonly trash: TrashView;
+  /** いま出しているタブ */
+  tab: HubTab = 'sources';
   api: Api;
   private readonly conn: HTMLElement;
   private readonly folders: FolderSettingsView;
@@ -91,12 +102,13 @@ export class Home {
     this.el = document.createElement('div');
     this.el.className = 'home vw';
     this.el.innerHTML = `
-      <header><span class="crumb"></span><span class="nav"></span><span class="user">
-        <button type="button" class="open-prepare" title="本体が確かめた環境と更新を見て、直すのを本体に頼む">準備</button>
-        <button type="button" class="toggle-conn">設定</button></span></header>
+      <header><nav class="hub-tabs" role="tablist">${HUB_TABS.map(
+        ([t, label]) => `<button type="button" role="tab" data-tab="${t}">${label}</button>`,
+      ).join('')}</nav></header>
       <main>
+        <div class="crumbs"><span class="crumb"></span><span class="nav"></span></div>
         <section class="conn" hidden>
-        <div class="conn-head"><h2>設定</h2><span class="grow"></span><button type="button" class="close-conn">一覧へ</button></div>
+        <div class="conn-head"><h2>設定</h2></div>
         <form class="settings">
           <label>本体の URL</label>
           <div class="row"><input name="url" spellcheck="false" placeholder="例 http://mac-mini.local:8765（同じ Mac なら空のまま）"><button type="submit" class="primary">つなぐ</button></div>
@@ -120,7 +132,8 @@ export class Home {
     this.conn.append(this.folders.el);
     this.prepare = new Prepare({ api: () => this.api, reconnect: (sec) => this.reconnect(sec) });
     this.conn.after(this.prepare.el);
-    this.prepare.el.querySelector('.close-prepare')!.addEventListener('click', () => this.showPanel(null));
+    this.trash = new TrashView({ api: () => this.api, refresh: () => this.port.refresh(), warn: (t, x) => domDialogs.warn(t, x) });
+    this.prepare.el.after(this.trash.el);
     this.port = new ApiPort(
       () => this.api,
       () => document.visibilityState !== 'hidden' && !this.el.classList.contains('settings-open'),
@@ -134,6 +147,8 @@ export class Home {
         base: '',
         home: ['出力一覧', '?'],
         navigate: true,
+        tabbed: true,
+        onTab: (tab) => this.markTab(tab),
         sourcesNote: '本体（serve）が、依頼を 1 本ずつ順に処理します。',
         ask,
         warn: (title, text) => domDialogs.warn(title, text),
@@ -173,15 +188,11 @@ export class Home {
       auto.checked = await setAutostart(auto.checked).catch(() => !auto.checked);
     });
     this.el.querySelector('.restart')!.addEventListener('click', () => void this.restart());
-    for (const b of this.el.querySelectorAll('.open-prepare')) b.addEventListener('click', () => this.openPrepare());
-    this.el.querySelector('.toggle-conn')!.addEventListener('click', () => (this.conn.hidden ? this.openSettings() : this.showPanel(null)));
-    this.el.querySelector('.close-conn')!.addEventListener('click', () => this.showPanel(null));
-    // Esc で一覧に戻る（確かめのダイアログが開いているときは、ダイアログが Esc を受け取って先に止める）
-    document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !this.panelOpen) return;
-      e.preventDefault();
-      this.showPanel(null);
-    });
+    for (const b of this.el.querySelectorAll<HTMLButtonElement>('.hub-tabs button')) {
+      b.addEventListener('click', () => this.select(b.dataset.tab as HubTab));
+    }
+    this.el.querySelector('.open-prepare')!.addEventListener('click', () => this.openPrepare());
+    this.markTab(this.tab);
     if (inTauri()) {
       void listen<HubStatus>('hub://status', (e) => this.showService(e.payload));
       void serviceStatus().then((s) => this.showService(s));
@@ -194,9 +205,33 @@ export class Home {
     }
   }
 
-  /** 設定か準備の画面を開いているか */
+  /** 一覧でない画面（ゴミ箱・準備・設定）を開いているか */
   get panelOpen(): boolean {
-    return !this.conn.hidden || !this.prepare.el.hidden;
+    return !this.conn.hidden || !this.prepare.el.hidden || !this.trash.el.hidden;
+  }
+
+  /** 上のタブを押した */
+  select(tab: HubTab): void {
+    if (tab === 'settings') return this.openSettings();
+    if (tab === 'prepare') return this.openPrepare();
+    if (tab === 'trash') {
+      this.showPanel('trash');
+      void this.trash.load();
+      return;
+    }
+    const wasPanel = this.panelOpen;
+    this.showPanel(null, tab);
+    if (!wasPanel || this.screens.route.kind !== 'index' || this.screens.tab !== tab) this.screens.setTab(tab);
+  }
+
+  /** 押したように見せるタブ */
+  private markTab(tab: HubTab): void {
+    this.tab = tab;
+    for (const b of this.el.querySelectorAll<HTMLButtonElement>('.hub-tabs button')) {
+      const on = b.dataset.tab === tab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    }
   }
 
   /** 一覧を出す（行き先のページ） */
@@ -220,18 +255,18 @@ export class Home {
     void this.prepare.load();
   }
 
-  showPanel(panel: 'prepare' | 'settings' | null): void {
+  /** Hub だけの画面（panel）か、一覧の画面（null。そのときのタブは tab、無ければ一覧の今のタブ）にする */
+  showPanel(panel: Panel | null, tab: IndexTab = this.screens.tab): void {
+    const was = this.panelOpen;
     this.conn.hidden = panel !== 'settings';
     this.prepare.el.hidden = panel !== 'prepare';
+    this.trash.el.hidden = panel !== 'trash';
     const open = panel !== null;
     this.el.classList.toggle('settings-open', open);
-    for (const el of [this.screens.body, this.screens.crumb, this.screens.nav]) el.hidden = open;
-    const b = this.el.querySelector<HTMLButtonElement>('.toggle-conn')!;
-    b.classList.toggle('on', panel === 'settings');
-    b.setAttribute('aria-pressed', String(panel === 'settings'));
-    this.el.querySelector<HTMLButtonElement>('header .open-prepare')!.classList.toggle('on', panel === 'prepare');
+    for (const el of [this.screens.body, this.el.querySelector<HTMLElement>('.crumbs')!]) el.hidden = open;
+    this.markTab(panel ?? tab);
     if (open) this.el.scrollTop = 0;
-    else this.port.refresh();
+    else if (was) this.port.refresh();
   }
 
   private async showKey(): Promise<void> {

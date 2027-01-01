@@ -8,7 +8,7 @@
  * - app：「更新する」（ME Hub 自身の新しい版を入れて起動し直す。本体は止まらない）
  * - panel：「入れる」「更新する」（Premiere の拡張パネルを、Releases の「最新版」からこの Mac に入れる。2026-12-31 に本体の
  *   `shorts setup premiere` から移した。Premiere はこの Mac で動くので、本体が別の Mac・サーバーでも入れられる）
- * 上の「準備」で開く（設定と同じく一覧と入れ替わり、「一覧へ」か Esc で戻る）。（2026-12-31 に ME Studio から移した）
+ * 上のタブの「準備」で開く（一覧と入れ替わる）。（2026-12-31 に ME Studio から移した）
  */
 import { domDialogs } from './dialogs';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
@@ -89,7 +89,7 @@ export class Prepare {
     this.el.hidden = true;
     this.el.innerHTML = `
       <div class="conn-head"><h2>準備</h2><span class="grow"></span>
-        <button type="button" class="recheck">確かめ直す</button><button type="button" class="close-prepare">一覧へ</button></div>
+        <button type="button" class="recheck">確かめ直す</button></div>
       <div class="msg muted small"></div>
       <div class="items"></div>
       <pre class="log mono" hidden></pre>`;
@@ -107,7 +107,7 @@ export class Prepare {
   private setBusy(on: boolean): void {
     this.running = on;
     this.el.classList.toggle('running', on);
-    for (const b of this.el.querySelectorAll<HTMLButtonElement>('button:not(.close-prepare)')) b.disabled = on;
+    for (const b of this.el.querySelectorAll<HTMLButtonElement>('button')) b.disabled = on;
   }
 
   private showLines(lines: string[]): void {
