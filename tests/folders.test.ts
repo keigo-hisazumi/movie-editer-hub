@@ -18,7 +18,7 @@ const settings: FolderSettings = {
 test('素材のフォルダ：未設定は「使わない」を出さず、見つからないフォルダは知らせる', () => {
   const el = document.createElement('div');
   el.innerHTML = folderSettingsHtml(settings);
-  const rows = [...el.querySelectorAll<HTMLElement>('.row.folder')];
+  const rows = [...el.querySelectorAll<HTMLElement>('.item.folder')];
   expect(rows.map((r) => r.dataset.key)).toEqual(['bgm_dir', 'se_dir', 'image_dir']);
   expect(rows[1].querySelector('.clear-folder')).toBeNull();
   expect(rows[1].textContent).toContain('未設定');

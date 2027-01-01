@@ -106,23 +106,30 @@ export class Home {
         ([t, label]) => `<button type="button" role="tab" data-tab="${t}">${label}</button>`,
       ).join('')}</nav></header>
       <main>
-        <div class="crumbs"><span class="crumb"></span><span class="nav"></span></div>
-        <section class="conn" hidden>
-        <div class="conn-head"><h2>設定</h2></div>
-        <form class="settings">
-          <label>本体</label>
-          <div class="row service"><span class="line"></span><button type="button" class="small restart" hidden>本体を再起動</button></div>
-          <label>本体の URL</label>
-          <div class="row"><input name="url" spellcheck="false" placeholder="例 http://mac-mini.local:8765（同じ Mac なら空のまま）"><button type="submit" class="primary">つなぐ</button></div>
-          <label class="key-row">合言葉</label>
-          <div class="row key-row"><input name="key" type="password" autocomplete="off"><button type="button" class="save-key">覚える</button><span class="muted small key-note"></span></div>
-          <label>起動</label>
-          <div class="row"><label class="check"><input type="checkbox" name="autostart"> ログイン時に起動する（メニューバーに常駐して、依頼の終わりを知らせる）</label></div>
-          <label>このアプリ</label>
-          <div class="row"><span class="muted small app-version"></span></div>
-        </form></section>
         <div class="notice" hidden><span class="text"></span><button type="button" class="small open-prepare">準備を開く</button></div>
         <div class="status"></div>
+        <div class="crumbs"><span class="crumb"></span><span class="nav"></span></div>
+        <section class="conn panel" hidden>
+        <div class="conn-head"><h2>設定</h2></div>
+        <form class="settings">
+          <h3>本体</h3>
+          <div class="items">
+            <div class="item"><span class="title">つながり</span><span class="detail service"><span class="line"></span></span>
+              <span class="act"><button type="button" class="restart" hidden>本体を再起動</button></span></div>
+            <div class="item"><span class="title">本体の URL</span>
+              <span class="detail"><input name="url" spellcheck="false" placeholder="例 http://mac-mini.local:8765（同じ Mac なら空のまま）"></span>
+              <span class="act"><button type="submit" class="primary">つなぐ</button></span></div>
+            <div class="item"><span class="title">合言葉</span>
+              <span class="detail"><input name="key" type="password" autocomplete="off"><span class="muted small key-note"></span></span>
+              <span class="act"><button type="button" class="save-key">覚える</button></span></div>
+          </div>
+          <h3>このアプリ</h3>
+          <div class="items">
+            <div class="item"><span class="title">起動</span>
+              <label class="detail check"><input type="checkbox" name="autostart"> ログイン時に起動する（メニューバーに常駐して、依頼の終わりを知らせる）</label><span></span></div>
+            <div class="item"><span class="title">版</span><span class="detail app-version"></span><span></span></div>
+          </div>
+        </form></section>
         <div class="pages"></div>
       </main>`;
     this.conn = this.el.querySelector('.conn')!;
@@ -247,7 +254,7 @@ export class Home {
     if (inTauri()) {
       const auto = this.el.querySelector<HTMLInputElement>('[name=autostart]')!;
       void autostartEnabled().then((on) => (auto.checked = on)).catch(() => undefined);
-      void appVersion().then((v) => (this.el.querySelector('.app-version')!.textContent = `ME Hub ${v}（更新は「準備」）`));
+      void appVersion().then((v) => (this.el.querySelector('.app-version')!.textContent = `ME Hub ${v}（更新は「準備」のタブ）`));
     }
   }
 

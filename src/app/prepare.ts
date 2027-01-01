@@ -85,7 +85,7 @@ export class Prepare {
 
   constructor(private readonly host: PrepareHost) {
     this.el = document.createElement('section');
-    this.el.className = 'prepare';
+    this.el.className = 'prepare panel';
     this.el.hidden = true;
     this.el.innerHTML = `
       <div class="conn-head"><h2>準備</h2><span class="grow"></span>
