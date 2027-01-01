@@ -1,8 +1,8 @@
 // 一覧ページの「元動画」（video_dir の動画）と「依頼」の HTML。依頼は movie-editer の watch（Mac）が処理する
 import { esc, localTime } from './format';
 import { videoUrl } from './render';
-import type { Caps } from './stages';
-import type { RequestDoc, SourceItem, SourcesDoc } from './types';
+import { activeByTopic, learnedFresh, type Caps } from './stages';
+import type { RequestDoc, SourceItem, SourcesDoc, TopicCut, VideoData } from './types';
 
 /** 処理待ち・処理中の依頼か */
 export function isActive(r: RequestDoc): boolean {
@@ -50,12 +50,6 @@ export function parseSources(d: SourcesDoc | null): SourceItem[] {
   }
 }
 
-function countChip(label: string, n: number | null, cls = ''): string {
-  if (n === null) return '';
-  if (n < 0) return `<span class='chip warn'>${label}読めない</span>`;
-  return `<span class='chip ${cls}'>${label} ${n}</span>`;
-}
-
 export function statusChip(r: RequestDoc): string {
   if (r.status === 'queued') return "<span class=chip>待機中</span>";
   if (r.status === 'running') return `<span class='chip ok'>処理中${r.step ? `：${esc(r.step)}` : ''}</span>`;
@@ -63,26 +57,118 @@ export function statusChip(r: RequestDoc): string {
   return "<span class='chip warn'>エラー</span>";
 }
 
-function sourceRow(s: SourceItem, active: RequestDoc | undefined, base: string, hasOutput: boolean): string {
-  const chips =
-    [
-      s.transcript ? '<span class=chip>文字起こし済み</span>' : '',
-      countChip('トピック', s.topics),
-      s.cuts ? countChip('カット', s.cuts) : '',
-      s.learned ? countChip('学習', s.learned, 'ok') : '',
-      s.topic_shorts ? countChip('ショート', s.topic_shorts, 'ok') : '',
-    ].join('') || '<span class=muted>未処理</span>';
-  const done = (s.topics ?? 0) > 0;
-  // 段階式の1：トピックだけを作る。作った後は動画のページでトピックを選んでカットを頼む
-  const action = active
-    ? statusChip(active)
-    : done && hasOutput
-      ? `<a class=small href="${esc(videoUrl(base, s.name))}#topics">トピックを選ぶ</a> ` +
-        `<button class=small data-request=topics data-video="${esc(s.rel)}" data-redo=1>トピックを作り直す</button>`
-      : `<button class='primary small' data-request=topics data-video="${esc(s.rel)}" data-redo="${done ? 1 : ''}">` +
-        `${done ? 'トピックを作り直す' : 'トピックを作る'}</button>`;
+/** 動画一覧の札（人の番＝選ぶ・編集はアクセントの枠、ほかは灰色） */
+export type Stage = 'todo' | 'busy' | 'pick' | 'edit' | 'done';
+const STAGE_LABEL: Record<Stage, string> = { todo: '未作成', busy: '処理中', pick: '選ぶ', edit: '編集', done: '完了' };
+
+/** 依頼が無いとしたときの段階（未作成・選ぶ・編集・完了） */
+export function baseStage(s: SourceItem): Exclude<Stage, 'busy'> {
+  if (!((s.topics ?? 0) > 0)) return 'todo';
+  const cuts = s.cuts ?? 0;
+  if (!cuts) return 'pick';
+  return (s.learned ?? 0) >= cuts ? 'done' : 'edit';
+}
+
+/** 札の段階（処理待ち・処理中の依頼があれば「処理中」） */
+export function stageOf(s: SourceItem, active: RequestDoc | undefined): Stage {
+  return active ? 'busy' : baseStage(s);
+}
+
+/** 一覧を見る（トピックの一覧）に要るもの */
+export interface TopicListCtx {
+  /** 動画名 → 出力（VideoDoc の data）。無い動画は一覧を出せない */
+  data: Map<string, VideoData>;
+  /** 一覧を開いている動画（動画名） */
+  expanded: Set<string>;
+  /** 処理待ち・処理中の依頼（トピックごとに見る） */
+  requests: RequestDoc[];
+  caps?: Caps;
+}
+
+/** 一覧の行の状態（学習済み・Premiere 作成済み・カット済み（版 X）） */
+export function topicState(tc: TopicCut): 'learned' | 'premiere' | 'cut' {
+  if (learnedFresh(tc)) return 'learned';
+  return tc.memo ? 'premiere' : 'cut';
+}
+
+/** 「一覧を見る」で開くトピックの一覧。カットのあるトピックをいつもトピック番号順に */
+export function topicList(s: SourceItem, v: VideoData, requests: RequestDoc[], caps?: Caps): string {
+  const titles = new Map((v.topics ?? []).map((t) => [t.id, t.title]));
+  const mine = requests.filter((r) => r.video === s.rel || r.video === s.name);
+  const busy = activeByTopic(mine);
+  const all = mine.some((r) => isActive(r) && r.action === 'topics');
+  const items = (v.topic_cuts ?? []).filter((tc) => tc.cut).sort((a, b) => a.topic - b.topic);
+  const left = items.filter((tc) => topicState(tc) !== 'learned').length;
+  const attrs = (t: number) => `data-name="${esc(s.name)}" data-video="${esc(s.rel)}"`.concat(` data-topic=${t}`);
+  const row = (tc: TopicCut) => {
+    const st = topicState(tc);
+    const title = `<span class=tl-t>${tc.topic}　${esc(titles.get(tc.topic) ?? tc.name)}</span>`;
+    if (st === 'learned') return `<div class='tl-row dn'>${title}<span class=tl-s>学習済み</span></div>`;
+    const r = busy.get(tc.topic);
+    const label = st === 'premiere' ? 'Premiere 作成済み' : `カット済み${typeof tc.revision === 'number' ? `（版 ${tc.revision}）` : ''}`;
+    if (r || all) return `<div class=tl-row>${title}<span class=tl-s>${esc(label)}</span>${statusChip(r ?? mine.find(isActive)!)}</div>`;
+    const open = caps?.open ? `<button class='small tl-open' data-open=${tc.topic} ${attrs(tc.topic)}>開く</button>` : '';
+    const second =
+      st === 'premiere'
+        ? `<button class=small data-stage=learn ${attrs(tc.topic)} ${tc.adjusted ? '' : 'disabled title="Premiere で保存したプロジェクトがまだありません"'}>学習</button>`
+        : caps?.remove
+          ? `<button class='small danger' data-delete=${tc.topic} ${attrs(tc.topic)}>削除</button>`
+          : '';
+    return `<div class=tl-row>${title}<span class=tl-s>${esc(label)}</span>${open}${second}</div>`;
+  };
+  return (
+    `<div class=tlist><div class=tl-h>トピック（残り ${left} 本）</div>` +
+    (items.length ? items.map(row).join('') : "<div class='tl-row muted'>カットはまだありません</div>") +
+    '</div>'
+  );
+}
+
+function sourceRow(s: SourceItem, active: RequestDoc | undefined, base: string, hasOutput: boolean, list?: TopicListCtx): string {
+  const stage = stageOf(s, active);
+  const under = baseStage(s);
+  const cuts = s.cuts ?? 0;
+  const sub =
+    stage === 'busy'
+      ? active?.status === 'queued'
+        ? '待機中'
+        : (active?.step ?? '')
+      : stage === 'pick'
+        ? `トピック ${s.topics}`
+        : '';
+  const count = under === 'edit' || under === 'done' ? `<span class=sub><b>${s.learned ?? 0}/${cuts}</b> 編集済み</span>` : '';
+  const badge = `<span class="stage${stage === 'pick' || stage === 'edit' ? ' on' : ''}">${STAGE_LABEL[stage]}</span>${
+    sub ? `<span class=sub>${esc(sub)}</span>` : ''
+  }${count}`;
+  const v = list?.data.get(s.name);
+  const topicBusy = active && active.action !== 'topics' && active.action !== 'voice';
+  let action = '';
+  if (stage === 'todo') {
+    action = `<button class='primary small' data-request=topics data-video="${esc(s.rel)}" data-redo="">トピックを作る</button>`;
+  } else if (stage === 'pick' && hasOutput) {
+    action = `<a class='button primary small' href="${esc(videoUrl(base, s.name))}#topics">トピックを選ぶ</a>`;
+  } else if ((stage === 'edit' || (topicBusy && under === 'edit')) && v) {
+    const on = list!.expanded.has(s.name);
+    action =
+      `<button class='${on ? '' : 'primary '}small' data-list="${esc(s.name)}" aria-expanded=${on}>一覧を見る ${on ? '▴' : '▾'}</button>` +
+      (on ? topicList(s, v, list!.requests, list!.caps) : '');
+  }
   const name = hasOutput ? `<a href="${esc(videoUrl(base, s.name))}">${esc(s.name)}</a>` : esc(s.name);
-  return `<tr><td class=wide>${name}</td><td>${chips}</td><td>${action}</td></tr>`;
+  return `<tr class='src${action ? ' has-act' : ''}'><td class=wide>${name}</td><td>${badge}</td><td class=act>${action}</td></tr>`;
+}
+
+/** フォルダの見出しの数（処理中は依頼が無いときの段階に数える） */
+export function folderSummary(list: SourceItem[]): string {
+  const c: Record<string, number> = {};
+  for (const s of list) {
+    const k = baseStage(s);
+    c[k] = (c[k] ?? 0) + 1;
+  }
+  const parts = [`${list.length} 本`];
+  if (c.todo) parts.push(`未作成 ${c.todo}`);
+  if (c.pick) parts.push(`<b>選ぶ ${c.pick}</b>`);
+  if (c.edit) parts.push(`<b>編集 ${c.edit}</b>`);
+  if (c.done) parts.push(`完了 ${c.done}`);
+  return `<span class=fsum>${parts.map((p) => `<span>${p}</span>`).join(' · ')}</span>`;
 }
 
 /** 動画のあるフォルダ（video_dir からの相対パス。直下は ''） */
@@ -133,6 +219,8 @@ export interface SourcesOpts {
   title?: string;
   /** 依頼の一覧を下に付けない（Hub は「依頼」のタブに requestsBody を出す） */
   noHistory?: boolean;
+  /** 「一覧を見る」（編集の動画のトピックの一覧）。無ければボタンを出さない */
+  list?: TopicListCtx;
 }
 
 /** 依頼の一覧（新しい順） */
@@ -170,21 +258,12 @@ export function sourcesBody(
     ` <button class=small data-request=scan ${scanning ? 'disabled' : ''}>${scanning ? '更新を待っています' : '一覧を更新'}</button></p>`;
   const groups = groupByFolder(items);
   const opened = open ?? defaultOpenFolders(groups, active);
-  const folder = ([f, list]: [string, SourceItem[]]) => {
-    const todo = list.filter((s) => !((s.topics ?? 0) > 0)).length;
-    const busy = list.filter((s) => active.has(s.rel)).length;
-    const chips =
-      `<span class=chip>${list.length} 本</span>` +
-      (todo ? `<span class=chip>未作成 ${todo}</span>` : '') +
-      (busy ? `<span class='chip ok'>処理中・待機中 ${busy}</span>` : '');
-    return (
-      `<details class=folder data-folder="${esc(f)}" ${opened.has(f) ? 'open' : ''}>` +
-      `<summary><strong>${f ? esc(f) + '/' : '（直下）'}</strong> ${chips}</summary>` +
-      '<div class=scroll><table><thead><tr><th>動画名</th><th>状態</th><th>依頼</th></tr></thead><tbody>' +
-      list.map((s) => sourceRow(s, active.get(s.rel), base, outputs.has(s.name))).join('') +
-      '</tbody></table></div></details>'
-    );
-  };
+  const folder = ([f, list]: [string, SourceItem[]]) =>
+    `<details class=folder data-folder="${esc(f)}" ${opened.has(f) ? 'open' : ''}>` +
+    `<summary><strong>${f ? esc(f) + '/' : '（直下）'}</strong> ${folderSummary(list)}</summary>` +
+    '<div class=scroll><table class=sources><tbody>' +
+    list.map((s) => sourceRow(s, active.get(s.rel), base, outputs.has(s.name), opts.list)).join('') +
+    '</tbody></table></div></details>';
   const table = items.length
     ? groups.map(folder).join('')
     : `<p class=muted>${src ? 'video_dir に動画がありません。' : 'まだ一覧が送られていません。Mac で python -m shorts watch を起動すると、ここに出ます。'}</p>`;

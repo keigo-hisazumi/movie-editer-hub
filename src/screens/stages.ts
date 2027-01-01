@@ -131,7 +131,8 @@ export function stageBar(v: VideoData, ctx: StageCtx | null): string {
   const n = ctx.checked.size;
   const button = busy
     ? statusChip(busy)
-    : `<button class=primary data-stage=cut ${n ? '' : 'disabled'}>選んだトピックのカットを作る${n ? `（${n} 件）` : ''}</button>`;
+    : `<button class=primary data-stage=cut ${n ? '' : 'disabled'}>選んだトピックのカットを作る${n ? `（${n} 件）` : ''}</button> ` +
+      `<button class=small data-request=topics data-video="${esc(ctx.rel)}" data-redo=1>トピックを作り直す</button>`;
   return `${steps}<div class=stagebar>${button}</div>`;
 }
 
