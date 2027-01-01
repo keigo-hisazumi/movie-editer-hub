@@ -129,6 +129,20 @@ export interface SourcesOpts {
   /** 「一覧を更新」が依頼（scan）でなく読み直すだけ（Hub）。押せないことがない */
   reloadOnly?: boolean;
   caps?: Caps;
+  /** 見出し（無ければ「元動画」。Hub のタブは「動画一覧」） */
+  title?: string;
+  /** 依頼の一覧を下に付けない（Hub は「依頼」のタブに requestsBody を出す） */
+  noHistory?: boolean;
+}
+
+/** 依頼の一覧（新しい順） */
+export function requestsBody(requests: RequestDoc[], base: string, caps?: Caps, empty = ''): string {
+  if (!requests.length) return empty ? `<h2 id=requests>依頼</h2><p class=muted>${esc(empty)}</p>` : '';
+  return (
+    '<h2 id=requests>依頼</h2><div class=scroll><table><thead><tr><th>状態</th><th>内容</th><th>日時</th></tr></thead><tbody>' +
+    requests.map((r) => requestRow(r, base, caps)).join('') +
+    '</tbody></table></div>'
+  );
 }
 
 /**
@@ -174,10 +188,6 @@ export function sourcesBody(
   const table = items.length
     ? groups.map(folder).join('')
     : `<p class=muted>${src ? 'video_dir に動画がありません。' : 'まだ一覧が送られていません。Mac で python -m shorts watch を起動すると、ここに出ます。'}</p>`;
-  const history = requests.length
-    ? '<h2 id=requests>依頼</h2><div class=scroll><table><thead><tr><th>状態</th><th>内容</th><th>日時</th></tr></thead><tbody>' +
-      requests.map((r) => requestRow(r, base, opts.caps)).join('') +
-      '</tbody></table></div>'
-    : '';
-  return `<h2 id=sources>元動画（${items.length} 本）</h2>${head}${table}${history}`;
+  const history = opts.noHistory ? '' : requestsBody(requests, base, opts.caps);
+  return `<h2 id=sources>${esc(opts.title ?? '元動画')}（${items.length} 本）</h2>${head}${table}${history}`;
 }

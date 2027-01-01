@@ -11,7 +11,7 @@ import { FoldState, reveal } from './fold';
 import { esc } from './format';
 import { learningBody } from './learning';
 import { indexBody, videoBody } from './render';
-import { parseSources, sourcesBody } from './sources';
+import { parseSources, requestsBody, sourcesBody } from './sources';
 import { topicCuts, videoRequests, type Caps, type StageCtx } from './stages';
 import { SCHEMA, type LearningDoc, type RequestAction, type RequestDoc, type SourcesDoc, type TopicCut, type VideoData, type VideoDoc } from './types';
 
@@ -52,10 +52,12 @@ type ErrKey = 'sources' | 'videos' | 'learning' | 'video';
 
 export type Route = { kind: 'index' } | { kind: 'video'; name: string };
 
-/** 一覧のページの 3 つの箱（tabbed のときは 1 つずつ出す） */
-export type IndexTab = 'sources' | 'outputs' | 'learning';
+/** 一覧のページの箱（tabbed のときは 1 つずつ出す） */
+export type IndexTab = 'sources' | 'requests' | 'outputs' | 'learning';
+/** tabbed のときのタブ（Viewer は「元動画」の下に依頼を付けて縦に並べる） */
 export const INDEX_TABS: [IndexTab, string][] = [
-  ['sources', '元動画'],
+  ['sources', '動画一覧'],
+  ['requests', '依頼'],
   ['outputs', '出力一覧'],
   ['learning', '学習'],
 ];
@@ -234,7 +236,7 @@ export class Screens {
     return this.route.kind === 'index' ? this.videos !== undefined : this.video !== undefined;
   }
 
-  /** 一覧のページ：元動画・出力一覧・学びの 3 つの箱を、それぞれ変わったときだけ描き直す（tabbed なら tab の箱だけ見せる） */
+  /** 一覧のページ：元動画・依頼（tabbed のときだけ別の箱）・出力一覧・学びの箱を、それぞれ変わったときだけ描き直す（tabbed なら tab の箱だけ見せる） */
   private drawIndex(): void {
     this.drawFrame([], [
       ['元動画', 'sources'],
@@ -242,7 +244,7 @@ export class Screens {
       ['学習', 'learning'],
     ]);
     if (!this.body.querySelector(':scope > #sources-box')) {
-      this.body.innerHTML = '<div id=sources-box></div><div id=outputs-box></div><div id=learning-box></div>';
+      this.body.innerHTML = '<div id=sources-box></div><div id=requests-box></div><div id=outputs-box></div><div id=learning-box></div>';
     }
     for (const [t] of INDEX_TABS) {
       this.body.querySelector<HTMLElement>(`:scope > #${t}-box`)!.hidden = !!this.opts.tabbed && t !== this.tab;
@@ -265,7 +267,18 @@ export class Screens {
               note: this.opts.sourcesNote,
               reloadOnly: !!this.opts.port.refresh,
               caps: this.caps,
+              ...(this.opts.tabbed ? { title: '動画一覧', noHistory: true } : {}),
             }),
+    );
+    box(
+      'requests-box',
+      !this.opts.tabbed
+        ? ''
+        : this.errors.sources
+          ? `<h2 id=requests>依頼</h2><p class=err>${esc(this.errors.sources)}</p>`
+          : this.requests === undefined
+            ? '<p class=muted>依頼を読み込み中…</p>'
+            : requestsBody(this.requests, this.opts.base, this.caps, 'まだ依頼はありません。'),
     );
     box(
       'outputs-box',

@@ -7,7 +7,7 @@
  * - ゴミ箱：「削除」したカットの一覧と、元の場所に戻す（trash.ts）
  * - 準備：本体が確かめた環境と、直すのを本体に頼むボタン（prepare.ts）
  * - 設定：本体の URL・合言葉・ログイン時に起動する・素材のフォルダ（folders.ts）・このアプリの版
- * - 本体の様子の 1 行（つながっているか・外付けのドライブ・処理中）と、準備の知らせ
+ * - 本体の様子の 1 行（つながっているか・外付けのドライブ・処理中。設定のタブ）と、準備の知らせ（どのタブでも）
  */
 import { listen } from '@tauri-apps/api/event';
 import { studioLink } from '../lib/link';
@@ -110,6 +110,8 @@ export class Home {
         <section class="conn" hidden>
         <div class="conn-head"><h2>設定</h2></div>
         <form class="settings">
+          <label>本体</label>
+          <div class="row service"><span class="line"></span><button type="button" class="small restart" hidden>本体を再起動</button></div>
           <label>本体の URL</label>
           <div class="row"><input name="url" spellcheck="false" placeholder="例 http://mac-mini.local:8765（同じ Mac なら空のまま）"><button type="submit" class="primary">つなぐ</button></div>
           <label class="key-row">合言葉</label>
@@ -121,7 +123,6 @@ export class Home {
         </form></section>
         <div class="notice" hidden><span class="text"></span><button type="button" class="small open-prepare">準備を開く</button></div>
         <div class="status"></div>
-        <div class="service"><span class="line"></span><button type="button" class="small restart" hidden>本体を再起動</button></div>
         <div class="pages"></div>
       </main>`;
     this.conn = this.el.querySelector('.conn')!;

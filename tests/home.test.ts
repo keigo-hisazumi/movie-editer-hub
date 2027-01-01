@@ -170,30 +170,35 @@ describe('本体のデータを画面の形にする', () => {
 });
 
 describe('一覧（Viewer と同じ画面）', () => {
-  it('元動画・出力一覧・学習を出し、「トピックを作る」で依頼を出し、待ちの依頼を取り消す', async () => {
+  it('動画一覧・依頼・出力一覧・学習を出し、「トピックを作る」で依頼を出し、待ちの依頼を取り消す', async () => {
     const m = mount();
     m.home.go();
     await settle();
-    expect(m.body.querySelector('#sources')?.textContent).toContain('元動画（2 本）');
+    expect(m.body.querySelector('#sources')?.textContent).toContain('動画一覧（2 本）');
     expect(m.body.textContent).toContain('本体（serve）が、依頼を 1 本ずつ順に処理します。');
     expect(m.body.querySelector('#outputs')).not.toBeNull();
     expect(m.body.querySelector('#learning')).not.toBeNull();
     // 上のタブ：はじめは元動画だけを見せる
     const tabs = [...m.home.el.querySelectorAll<HTMLButtonElement>('.hub-tabs button')];
-    expect(tabs.map((b) => b.textContent)).toEqual(['元動画', '出力一覧', '学習', 'ゴミ箱', '準備', '設定']);
+    expect(tabs.map((b) => b.textContent)).toEqual(['動画一覧', '依頼', '出力一覧', '学習', 'ゴミ箱', '準備', '設定']);
     expect(tabs[0].classList.contains('on')).toBe(true);
-    const shown = () => ['sources', 'outputs', 'learning'].filter((t) => !m.body.querySelector<HTMLElement>(`#${t}-box`)!.hidden);
+    const shown = () => ['sources', 'requests', 'outputs', 'learning'].filter((t) => !m.body.querySelector<HTMLElement>(`#${t}-box`)!.hidden);
     expect(shown()).toEqual(['sources']);
-    tabs[1].click();
-    expect(shown()).toEqual(['outputs']);
-    expect(tabs[1].classList.contains('on') && !tabs[0].classList.contains('on')).toBe(true);
+    expect(m.body.querySelector('#sources-box #requests')).toBeNull(); // 依頼は「依頼」のタブ
     tabs[2].click();
+    expect(shown()).toEqual(['outputs']);
+    expect(tabs[2].classList.contains('on') && !tabs[0].classList.contains('on')).toBe(true);
+    tabs[3].click();
     expect(shown()).toEqual(['learning']);
+    // 本体の様子の 1 行は設定のタブだけ
+    expect(m.home.el.querySelector('.service')!.closest('.conn')).not.toBeNull();
     tabs[0].click();
     m.body.querySelector<HTMLButtonElement>('button[data-request=topics][data-video="2026-10/20261020.mp4"]')!.click();
     await settle();
     expect(m.posted).toEqual([{ action: 'topics', video: '2026-10/20261020.mp4' }]);
-    const cancel = m.body.querySelector<HTMLButtonElement>('button[data-cancel=j1]')!;
+    tabs[1].click();
+    expect(shown()).toEqual(['requests']);
+    const cancel = m.body.querySelector<HTMLButtonElement>('#requests-box button[data-cancel=j1]')!;
     expect(cancel).not.toBeNull();
     cancel.click();
     await settle();
