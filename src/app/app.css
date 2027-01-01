@@ -505,3 +505,13 @@ input {
 .vw .folder-settings .image-folders label.sub {
   opacity: 0.8;
 }
+
+/* ゴミ箱のタブ（trash.ts） */
+.vw .trash .conn-head {
+  max-width: none;
+}
+
+.vw .trash td button {
+  padding: 2px 10px;
+  font-size: 13px;
+}
