@@ -81,6 +81,8 @@ export interface ScreenOptions {
   navigate?: boolean;
   /** 一覧のページを 3 つの箱の 1 つずつにする（Hub。どれを出すかは tab。上の # の移動先は出さない）。false なら縦に並べる（Viewer） */
   tabbed?: boolean;
+  /** tabbed で、タブの帯を画面（nav）に描く（Viewer）。false なら描かない（Hub は自分の上のタブを持つ） */
+  tabLinks?: boolean;
   /** tabbed で、出す箱が画面の中のリンク（#learning など）で変わった（Hub は上のタブを合わせる） */
   onTab?(tab: IndexTab): void;
   /** 動画ページのタブの題が変わった（Viewer はタブの題にする） */
@@ -160,6 +162,12 @@ export class Screens {
   go(route: Route, hash = ''): void {
     this.stop();
     this.route = route;
+    // tabbed：一覧のページの #sources などはタブ（Viewer は再読み込み・戻るでタブを残すため URL の # に入れる）
+    const hashTab = INDEX_TABS.find(([t]) => t === hash)?.[0];
+    if (this.opts.tabbed && route.kind === 'index' && hashTab) {
+      this.tab = hashTab;
+      hash = '';
+    }
     this.pendingHash = hash;
     this.checked.clear();
     this.errors = {};
@@ -206,19 +214,23 @@ export class Screens {
   }
 
   private drawFrame(crumbs: [string, string | null][], tabs: [string, string][]): void {
-    // tabbed：一覧のページではパンくずを出さない（上のタブが代わり）。動画のページの先頭は今のタブ（戻るとそのタブ）
-    const home: [string, string | null] = this.opts.tabbed
-      ? [INDEX_TABS.find(([t]) => t === this.tab)![1], '?']
-      : this.opts.home;
-    if (this.opts.tabbed && !crumbs.length) {
-      this.crumb.innerHTML = '';
-      this.nav.innerHTML = '';
-      return;
+    // tabbed：一覧のページのパンくずは、Viewer は先頭（アプリの名前）だけ、Hub は無し（上のタブが代わり）。
+    // 動画のページは今のタブに戻るリンクを付ける（Hub は ?（タブはそのまま）、Viewer は <base>#<タブ>）
+    let heads: [string, string | null][] = [this.opts.home];
+    if (this.opts.tabbed) {
+      const label = INDEX_TABS.find(([t]) => t === this.tab)![1];
+      if (!crumbs.length) {
+        heads = this.opts.tabLinks ? [this.opts.home] : [];
+        tabs = this.opts.tabLinks ? INDEX_TABS.map(([t, l]) => [l, t]) : [];
+      } else heads = this.opts.tabLinks ? [this.opts.home, [label, `${this.opts.base}#${this.tab}`]] : [[label, '?']];
     }
-    this.crumb.innerHTML = [home, ...crumbs]
+    this.crumb.innerHTML = [...heads, ...crumbs]
       .map(([t, u]) => (u !== null ? `<a href="${esc(u)}">${esc(t)}</a>` : esc(t)))
       .join(' / ');
-    this.nav.innerHTML = tabs.length ? '<nav class=tabs>' + tabs.map(([t, a]) => `<a href="#${esc(a)}">${esc(t)}</a>`).join('') + '</nav>' : '';
+    const on = (a: string) => (this.opts.tabbed && !crumbs.length && a === this.tab ? ' class=on aria-current=page' : '');
+    this.nav.innerHTML = tabs.length
+      ? '<nav class=tabs>' + tabs.map(([t, a]) => `<a href="#${esc(a)}"${on(a)}>${esc(t)}</a>`).join('') + '</nav>'
+      : '';
   }
 
   /** 描く（変わったところだけ。スクロール・開け閉めを崩さない） */
@@ -347,10 +359,12 @@ export class Screens {
       if (href.startsWith('#')) {
         // tabbed：一覧の箱（#learning など）へのリンクは、その箱のタブに移る
         const tab = INDEX_TABS.find(([t]) => t === href.slice(1))?.[0];
-        if (this.opts.tabbed && tab && this.opts.navigate) {
+        if (this.opts.tabbed && tab) {
           ev.preventDefault();
           this.setTab(tab);
           this.opts.onTab?.(tab);
+          // Viewer：再読み込み・戻るで同じタブを開くよう、URL の # にする（ページは移らない）
+          if (!this.opts.navigate) history.replaceState(null, '', `${location.pathname}${location.search}#${tab}`);
           return;
         }
         // ページの中の移動：行き先がたたんであれば開く
