@@ -91,9 +91,9 @@ export class Prepare {
       <div class="conn-head"><h2>準備</h2><span class="grow"></span>
         <button type="button" class="recheck">確かめ直す</button></div>
       <div class="msg muted small"></div>
-      <div class="items"></div>
+      <div class="groups"></div>
       <pre class="log mono" hidden></pre>`;
-    this.list = this.el.querySelector('.items')!;
+    this.list = this.el.querySelector('.groups')!;
     this.log = this.el.querySelector('.log')!;
     this.msg = this.el.querySelector('.msg')!;
     this.el.querySelector('.recheck')!.addEventListener('click', () => void this.load(true));
@@ -161,19 +161,20 @@ export class Prepare {
     const html: string[] = [];
     for (const [name, items] of groups) {
       if (!items.length) continue;
-      html.push(`<h3>${name}</h3>`);
+      // 設定と同じ：小見出しの下に枠。1 項目 1 段（名前・中身・右端のボタン）。中身が長ければ「…」で切り、全文は title に
+      html.push(`<h3>${name}</h3><div class="items">`);
       for (const i of items) {
         const label = fixLabel(i);
         html.push(
           `<div class="item ${esc(i.status)}" data-n="${this.items.indexOf(i)}">` +
-            `<span class="mark">${MARK[i.status] ?? ''}</span>` +
-            `<span class="title">${esc(i.title)}</span>` +
-            `<span class="detail">${esc(i.detail)}</span>` +
-            (label ? `<button type="button" class="fix">${esc(label)}</button>` : '<span></span>') +
+            `<span class="name"><span class="mark">${MARK[i.status] ?? ''}</span><span class="title">${esc(i.title)}</span></span>` +
+            `<span class="detail" title="${esc(i.detail)}">${esc(i.detail)}</span>` +
+            `<span class="act">${label ? `<button type="button" class="fix">${esc(label)}</button>` : ''}</span>` +
             `<div class="help" hidden></div>` +
             `</div>`,
         );
       }
+      html.push('</div>');
     }
     this.list.innerHTML = html.join('');
     for (const row of this.list.querySelectorAll<HTMLElement>('.item')) {

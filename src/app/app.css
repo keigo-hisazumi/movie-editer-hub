@@ -199,8 +199,8 @@ input {
   grid-template-columns: 220px 1fr max-content;
   gap: 4px 10px;
   align-items: center;
-  min-height: 34px;
-  padding: 5px 0;
+  min-height: 38px;
+  padding: 3px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -424,13 +424,21 @@ input {
   color: var(--error);
 }
 
-/* 準備の行は先頭に ✓ ✗ の印 */
-.prepare .item {
-  grid-template-columns: 18px 220px 1fr max-content;
-  align-items: start;
+/* 準備の行は名前の前に ✓ ✗ の印。中身は 1 段（長ければ「…」で切る） */
+.prepare .groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 行の class の warn は印の色だけに使う（.warn の文字色を行に付けない） */
+.prepare .item.warn {
+  color: inherit;
 }
 
 .prepare .item .mark {
+  display: inline-block;
+  width: 18px;
   font-weight: bold;
 }
 
@@ -449,12 +457,14 @@ input {
 
 .prepare .item .detail {
   color: var(--muted);
-  white-space: pre-wrap;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   user-select: text;
 }
 
 .prepare .item .help {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
   background: var(--panel2);
   border-radius: 5px;
   padding: 6px 10px;
