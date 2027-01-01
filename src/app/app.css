@@ -156,10 +156,48 @@ input {
   flex: 1;
 }
 
-/* 設定の画面を開いているとき、上の「設定」を押したままに見せる */
-.vw header .user button.on {
+/* 上のタブ（元動画・出力一覧・学習・ゴミ箱・準備・設定）。今のタブは下線で見せる */
+.vw .hub-tabs {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+.vw .hub-tabs button {
+  margin: 0;
+  padding: 5px 12px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.vw .hub-tabs button:hover:not(:disabled) {
   background: var(--chip);
-  border-color: var(--accent);
+  color: var(--text);
+}
+
+.vw .hub-tabs button.on {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+/* 動画のページのパンくずと、ページの中の移動先 */
+.vw .crumbs {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.vw .crumbs:has(.crumb:empty) {
+  display: none;
+}
+
+.vw .crumbs .crumb {
+  font-weight: 600;
 }
 
 .vw .settings {

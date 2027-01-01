@@ -4,7 +4,7 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn() }));
 
-import type { JobItem, SourceItem, VideoDoc } from 'movie-editer-schema';
+import type { JobItem, SourceItem, TrashItem, VideoDoc } from 'movie-editer-schema';
 import { Api, type Transport } from '../src/app/api';
 import { Home, normalizeUrl, upkeepNotice } from '../src/app/home';
 import { finishedSince, pollDelay, toRequest, toSourcesDoc } from '../src/app/port';
@@ -62,7 +62,18 @@ function fakeServe(opts: { old?: boolean } = {}) {
   const jobs: JobItem[] = [];
   const posted: unknown[] = [];
   const deleted: string[] = [];
+  const restored: string[] = [];
   let data = DATA;
+  let trash: TrashItem[] = [
+    {
+      id: '20261231-183000/20261017/topic_01', path: '20261017/topic_01', video: '20261017', topic: 1, title: '雑談',
+      moved: '2026-12-31T18:30:00+09:00', expires: '2027-01-30T18:30:00+09:00', conflict: false,
+    },
+    {
+      id: '20261230-100000/20261017/topic_02', path: '20261017/topic_02', video: '20261017', topic: 2, title: 'ゲーム',
+      moved: '2026-12-30T10:00:00+09:00', expires: '2027-01-29T10:00:00+09:00', conflict: true,
+    },
+  ];
   const transport: Transport = async (url, method, body) => {
     const u = new URL(url);
     const p = decodeURIComponent(u.pathname);
@@ -89,13 +100,20 @@ function fakeServe(opts: { old?: boolean } = {}) {
       data = { ...data, topic_cuts: [] };
       return json(200, { deleted: 'topic_02', trash: '/Users/k/.Trash/topic_02' });
     }
+    if (p === '/api/trash') return json(200, trash);
+    if (p === '/api/trash/restore' && method === 'POST') {
+      const { id } = JSON.parse(body!) as { id: string };
+      restored.push(id);
+      trash = trash.filter((t) => t.id !== id);
+      return json(200, { restored: id.split('/').slice(1).join('/') });
+    }
     if (p === '/api/viewer/videos') return json(200, [DOC]);
     if (p === '/api/viewer/learning') return json(200, { updated: '', cut: '', short: '' });
     if (p === '/api/viewer/v/20261017') return json(200, { ...DOC, data: JSON.stringify(data) });
     if (p.startsWith('/api/viewer/v/')) return json(404, { error: '動画がありません: x' });
     return json(404, { error: '見つかりません' });
   };
-  return { transport, jobs, posted, deleted };
+  return { transport, jobs, posted, deleted, restored };
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -160,7 +178,18 @@ describe('一覧（Viewer と同じ画面）', () => {
     expect(m.body.textContent).toContain('本体（serve）が、依頼を 1 本ずつ順に処理します。');
     expect(m.body.querySelector('#outputs')).not.toBeNull();
     expect(m.body.querySelector('#learning')).not.toBeNull();
-    expect(m.home.screens.nav.textContent).toContain('出力一覧');
+    // 上のタブ：はじめは元動画だけを見せる
+    const tabs = [...m.home.el.querySelectorAll<HTMLButtonElement>('.hub-tabs button')];
+    expect(tabs.map((b) => b.textContent)).toEqual(['元動画', '出力一覧', '学習', 'ゴミ箱', '準備', '設定']);
+    expect(tabs[0].classList.contains('on')).toBe(true);
+    const shown = () => ['sources', 'outputs', 'learning'].filter((t) => !m.body.querySelector<HTMLElement>(`#${t}-box`)!.hidden);
+    expect(shown()).toEqual(['sources']);
+    tabs[1].click();
+    expect(shown()).toEqual(['outputs']);
+    expect(tabs[1].classList.contains('on') && !tabs[0].classList.contains('on')).toBe(true);
+    tabs[2].click();
+    expect(shown()).toEqual(['learning']);
+    tabs[0].click();
     m.body.querySelector<HTMLButtonElement>('button[data-request=topics][data-video="2026-10/20261020.mp4"]')!.click();
     await settle();
     expect(m.posted).toEqual([{ action: 'topics', video: '2026-10/20261020.mp4' }]);
@@ -176,11 +205,13 @@ describe('一覧（Viewer と同じ画面）', () => {
     const m = mount();
     m.home.go();
     await settle();
-    m.body.querySelector<HTMLAnchorElement>('a[href="?v=20261017"]')!.click();
+    m.home.select('outputs');
+    m.body.querySelector<HTMLAnchorElement>('#outputs-box a[href="?v=20261017"]')!.click();
     await settle();
     expect(m.home.screens.route).toEqual({ kind: 'video', name: '20261017' });
     expect(m.body.querySelector('h1')?.textContent).toBe('20261017');
     expect(m.home.screens.crumb.textContent).toBe('出力一覧 / 20261017');
+    expect(m.home.el.querySelector('.hub-tabs .on')?.textContent).toBe('出力一覧');
     const box = m.body.querySelector<HTMLInputElement>('input[data-topic="1"]')!;
     box.checked = true;
     box.dispatchEvent(new Event('change', { bubbles: true }));
@@ -252,6 +283,41 @@ describe('一覧（Viewer と同じ画面）', () => {
     m.home.go();
     await settle();
     expect(m.body.textContent).toContain('本体が古い');
+    m.home.screens.stop();
+  });
+});
+
+describe('ゴミ箱', () => {
+  it('削除したカットを並べ、「戻す」で元の場所に戻して一覧を読み直す。同じ名前があるものは戻せない', async () => {
+    const m = mount();
+    m.home.go();
+    await settle();
+    m.home.select('trash');
+    await settle();
+    expect(m.home.trash.el.hidden).toBe(false);
+    expect(m.body.hidden).toBe(true);
+    expect(m.home.el.querySelector('.hub-tabs .on')?.textContent).toBe('ゴミ箱');
+    const rows = m.home.trash.el.querySelectorAll('tbody tr');
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('トピック 1　雑談');
+    const stuck = rows[1].querySelector<HTMLButtonElement>('button')!;
+    expect(stuck.disabled && stuck.textContent === '戻せません').toBe(true);
+    rows[0].querySelector<HTMLButtonElement>('button[data-restore]')!.click();
+    await settle();
+    expect(m.restored).toEqual(['20261231-183000/20261017/topic_01']);
+    expect(m.home.trash.el.querySelectorAll('tbody tr').length).toBe(1);
+    // 元動画のタブに戻る
+    m.home.select('sources');
+    expect(m.home.trash.el.hidden).toBe(true);
+    expect(m.body.hidden).toBe(false);
+    m.home.screens.stop();
+  });
+
+  it('前の本体では更新を促す', async () => {
+    const m = mount({ old: true });
+    m.home.select('trash');
+    await settle();
+    expect(m.home.trash.el.textContent).toContain('本体が古い');
     m.home.screens.stop();
   });
 });

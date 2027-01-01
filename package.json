@@ -17,7 +17,7 @@
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",
     "jsdom": "^31.3.0",
-    "movie-editer-schema": "github:keigo-hisazumi/movie-editer-schema#fc5701f30788eba2f8da04e815a4280c87c7ba08",
+    "movie-editer-schema": "github:keigo-hisazumi/movie-editer-schema#b1f6d980b8833f699fd2bdf41b1b3cd6260d3628",
     "typescript": "~7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
