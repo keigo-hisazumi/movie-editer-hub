@@ -19,6 +19,7 @@ const ACTIONS: Record<string, string> = {
   short: 'ショート',
   scan: '一覧の更新',
   voice: '声の作り直し',
+  tidy: '学びの棚卸し',
 };
 
 /** 依頼の短い名前（例「20261017 のカット（3・5）」） */
@@ -26,7 +27,7 @@ export function jobLabel(j: { video?: string; action?: string; topics?: number[]
   const v = (j.video ?? '').split('/').pop()?.replace(/\.[^.]+$/, '') ?? '';
   const what = ACTIONS[j.action ?? ''] ?? j.action ?? '';
   const t = j.topics?.length ? `（${j.topics.join('・')}）` : '';
-  return `${v} の${what}${t}`;
+  return v ? `${v} の${what}${t}` : `${what}${t}`;
 }
 
 /** 様子の行（そのまま textContent に入れる文） */

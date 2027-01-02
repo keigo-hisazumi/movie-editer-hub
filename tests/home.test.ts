@@ -180,7 +180,7 @@ describe('一覧（Viewer と同じ画面）', () => {
     expect(m.body.querySelector('#learning')).not.toBeNull();
     // 上のタブ：はじめは元動画だけを見せる
     const tabs = [...m.home.el.querySelectorAll<HTMLButtonElement>('.hub-tabs button')];
-    expect(tabs.map((b) => b.textContent)).toEqual(['動画一覧', '依頼', '出力一覧', '学習', 'ゴミ箱', '準備', '設定']);
+    expect(tabs.map((b) => b.textContent)).toEqual(['動画一覧', '依頼', '出力一覧', '学習', '棚卸し', 'ゴミ箱', '準備', '設定']);
     expect(tabs[0].classList.contains('on')).toBe(true);
     const shown = () => ['sources', 'requests', 'outputs', 'learning'].filter((t) => !m.body.querySelector<HTMLElement>(`#${t}-box`)!.hidden);
     expect(shown()).toEqual(['sources']);

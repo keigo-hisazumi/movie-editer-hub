@@ -327,6 +327,9 @@ impl Service {
                 let api = api.filter(|a| !a.is_null());
                 if let Some(a) = &api {
                     self.notice_jobs(&mut n, a, &cfg);
+                    if let Some((title, body)) = n.learning(a) {
+                        self.notice(&title, &body);
+                    }
                 }
                 self.set_status(Status { mode: mode.into(), message, api });
             }
