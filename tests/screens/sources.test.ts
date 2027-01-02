@@ -142,6 +142,8 @@ describe('一覧を見る（トピックの一覧）', () => {
     expect(list(new Set())).not.toContain('class=tlist');
     expect(list(new Set(['a']))).toContain('class=tlist');
     expect(list(new Set(['a']))).toContain('一覧を見る ▴');
+    // 一覧は次の行（全部の列をまたぐ）に出す。開いても列の幅が変わらないように
+    expect(list(new Set(['a']))).toContain('<tr class=tl-tr><td colspan=3><div class=tlist>');
   });
   it('フォルダの見出しは処理中を依頼が無いときの段階に数える', () => {
     expect(folderSummary([item('a.mp4'), item('b.mp4', { topics: 3, cuts: 1 }), item('c.mp4', { topics: 3, cuts: 1, learned: 1 })])).toBe(
