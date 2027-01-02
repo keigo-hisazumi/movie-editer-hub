@@ -57,7 +57,7 @@ export function statusChip(r: RequestDoc): string {
   return "<span class='chip warn'>エラー</span>";
 }
 
-/** 動画一覧の札（編集だけアクセントの枠、ほかは灰色。選ぶは枠だけの「トピックを選ぶ」ボタンで見分ける） */
+/** 動画一覧の札（選ぶ＝アクセントの枠、編集＝アクセントの下地、ほかは灰色） */
 export type Stage = 'todo' | 'busy' | 'pick' | 'edit' | 'done';
 const STAGE_LABEL: Record<Stage, string> = { todo: '未作成', busy: '処理中', pick: '選ぶ', edit: '編集', done: '完了' };
 
@@ -136,8 +136,8 @@ function sourceRow(s: SourceItem, active: RequestDoc | undefined, base: string, 
         ? `トピック ${s.topics}`
         : '';
   const count = under === 'edit' || under === 'done' ? `<span class=sub><b>${s.learned ?? 0}/${cuts}</b> 編集済み</span>` : '';
-  // アクセントの枠は「編集」だけ（「選ぶ」は灰色の札と、枠だけの「トピックを選ぶ」で見分ける）
-  const badge = `<span class="stage${stage === 'edit' ? ' on' : ''}">${STAGE_LABEL[stage]}</span>${
+  // 人の番：「選ぶ」はアクセントの枠、「編集」はアクセントの下地（見分けやすくする）。ほかは灰色
+  const badge = `<span class="stage${stage === 'pick' ? ' on' : stage === 'edit' ? ' fill' : ''}">${STAGE_LABEL[stage]}</span>${
     sub ? `<span class=sub>${esc(sub)}</span>` : ''
   }${count}`;
   const v = list?.data.get(s.name);

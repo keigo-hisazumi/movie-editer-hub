@@ -69,7 +69,7 @@ details.points{margin:2px 0 0}details.points ul{margin:2px 0 0}
 
 /* 動画一覧：札は 2 色（人の番＝選ぶ・編集はアクセントの枠、ほかは灰色）。フォルダの見出しは 1 行の数 */
 .stage{display:inline-block;min-width:3.6em;text-align:center;border-radius:999px;padding:0 8px;font-size:13px;font-weight:600;background:var(--chip);color:var(--muted);border:1px solid transparent;white-space:nowrap}
-.stage.on{background:transparent;border-color:var(--accent);color:var(--accent)}
+.stage.on{background:transparent;border-color:var(--accent);color:var(--accent)}.stage.fill{background:var(--accent);border-color:var(--accent);color:#fff}
 .sub{font-size:13px;color:var(--muted);margin-left:8px;font-variant-numeric:tabular-nums}.sub b{color:var(--fg)}
 .fsum{font-size:13px;color:var(--muted);font-weight:400;margin-left:6px}.fsum>span{white-space:nowrap}.fsum b{color:var(--accent)}
 table.sources td.act{text-align:right;white-space:nowrap}
