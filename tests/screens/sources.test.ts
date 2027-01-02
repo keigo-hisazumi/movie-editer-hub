@@ -46,8 +46,8 @@ describe('sourcesBody', () => {
     );
     expect(html).toContain('data-request=topics data-video="202610/20261017.mp4" data-redo="">トピックを作る');
     expect(html).toContain('<span class="stage">未作成</span>');
-    expect(html).toContain('<span class="stage on">選ぶ</span><span class=sub>トピック 5</span>');
-    expect(html).toContain('href="/?v=20261002#topics">トピックを選ぶ');
+    expect(html).toContain('<span class="stage">選ぶ</span><span class=sub>トピック 5</span>');
+    expect(html).toContain(`<a class='button outline small' href="/?v=20261002#topics">トピックを選ぶ`);
     expect(html).toContain('<span class="stage on">編集</span><span class=sub><b>2/4</b> 編集済み</span>');
     expect(html).toContain('data-list="20261001" aria-expanded=false>一覧を見る ▾');
     expect(html).toContain('<span class="stage">完了</span><span class=sub><b>2/2</b> 編集済み</span>');
