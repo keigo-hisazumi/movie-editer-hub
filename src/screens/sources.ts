@@ -34,6 +34,10 @@ export function requestLabel(r: RequestDoc): string {
       return `ショート${topics}：${r.video}`;
     case 'voice':
       return `声の作り直し：${r.video}`;
+    case 'delete':
+      return `削除${topics}：${r.video}`;
+    case 'recut':
+      return `カットの作り直し${topics}：${r.video}`;
     default: // 廃止した依頼（前の candidates など）
       return `${r.action}：${r.video}`;
   }
@@ -108,12 +112,12 @@ export function topicList(s: SourceItem, v: VideoData, requests: RequestDoc[], c
     const label = st === 'premiere' ? 'Premiere 作成済み' : `カット済み${typeof tc.revision === 'number' ? `（版 ${tc.revision}）` : ''}`;
     if (r || all) return `<div class=tl-row>${title}<span class=tl-s>${esc(label)}</span>${statusChip(r ?? mine.find(isActive)!)}</div>`;
     const open = caps?.open ? `<button class='small tl-open' data-open=${tc.topic} ${attrs(tc.topic)}>開く</button>` : '';
+    // カット済みは「作り直す」（今のカットをゴミ箱に移してから /cut。依頼 recut）と「削除」
     const second =
       st === 'premiere'
         ? `<button class=small data-stage=learn ${attrs(tc.topic)} ${tc.adjusted ? '' : 'disabled title="Premiere で保存したプロジェクトがまだありません"'}>学習</button>`
-        : caps?.remove
-          ? `<button class='small danger' data-delete=${tc.topic} ${attrs(tc.topic)}>削除</button>`
-          : '';
+        : `<button class=small data-recut=${tc.topic} ${attrs(tc.topic)}>作り直す</button>` +
+          (caps?.remove ? `<button class='small danger' data-delete=${tc.topic} ${attrs(tc.topic)}>削除</button>` : '');
     return `<div class=tl-row>${title}<span class=tl-s>${esc(label)}</span>${open}${second}</div>`;
   };
   return (
