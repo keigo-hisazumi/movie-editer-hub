@@ -142,6 +142,7 @@ function sourceRow(s: SourceItem, active: RequestDoc | undefined, base: string, 
   const v = list?.data.get(s.name);
   const topicBusy = active && active.action !== 'topics' && active.action !== 'voice';
   let action = '';
+  let more = '';
   if (stage === 'todo') {
     action = `<button class='primary small' data-request=topics data-video="${esc(s.rel)}" data-redo="">トピックを作る</button>`;
   } else if (stage === 'pick' && hasOutput) {
@@ -149,11 +150,12 @@ function sourceRow(s: SourceItem, active: RequestDoc | undefined, base: string, 
   } else if ((stage === 'edit' || (topicBusy && under === 'edit')) && v) {
     const on = list!.expanded.has(s.name);
     action =
-      `<button class='${on ? '' : 'primary '}small' data-list="${esc(s.name)}" aria-expanded=${on}>一覧を見る ${on ? '▴' : '▾'}</button>` +
-      (on ? topicList(s, v, list!.requests, list!.caps) : '');
+      `<button class='${on ? '' : 'primary '}small' data-list="${esc(s.name)}" aria-expanded=${on}>一覧を見る ${on ? '▴' : '▾'}</button>`;
+    // 一覧は次の行に全部の列をまたいで出す（開いても列の幅が変わらないように）
+    if (on) more = `<tr class=tl-tr><td colspan=3>${topicList(s, v, list!.requests, list!.caps)}</td></tr>`;
   }
   const name = hasOutput ? `<a href="${esc(videoUrl(base, s.name))}">${esc(s.name)}</a>` : esc(s.name);
-  return `<tr class='src${action ? ' has-act' : ''}'><td class=wide>${name}</td><td>${badge}</td><td class=act>${action}</td></tr>`;
+  return `<tr class='src${action ? ' has-act' : ''}${more ? ' open' : ''}'><td class=wide>${name}</td><td>${badge}</td><td class=act>${action}</td></tr>${more}`;
 }
 
 /** フォルダの見出しの数（処理中は依頼が無いときの段階に数える） */
