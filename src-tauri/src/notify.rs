@@ -5,6 +5,8 @@
 //!   落とさない。3 件以上なら 1 つの通知にまとめる。最後に知らせた時刻は設定に残す（起動し直しても同じものを知らせない）。
 //!   初めて見たとき（最後に知らせた時刻が無い）は、前に終わったものなので知らせない
 //! - 同じ Mac の本体が自分で通知を出す（`/api/status` の `notify`）依頼は出さない（二重にしない）
+//! - 学びの棚卸し：本体の `/api/status` の `learning.due`（学びが目安を超えた）が立ったら 1 回だけ知らせる
+//!   （ME Hub を起動して初めて見たときも。倒れて（反映・見送る）からまた立てば、また知らせる）
 //! - 本体につながらない：つながらない状態が `DOWN_AFTER` 続いたら 1 回だけ知らせ、またつながったら知らせる。
 //!   Mac が寝ていた（前に見てから `SLEEP_GAP` 以上たった）ときは数え直す（起きた直後の、ネットがまだ戻らない間に知らせない）
 
@@ -54,6 +56,7 @@ pub fn job_label(job: &Value) -> String {
         "short" => "ショート".to_string(),
         "scan" => "一覧の更新".to_string(),
         "voice" => "声の作り直し".to_string(),
+        "tidy" => "学びの棚卸しの案".to_string(),
         a => a.to_string(),
     };
     let topics = job
@@ -63,6 +66,9 @@ pub fn job_label(job: &Value) -> String {
         .filter(|s| !s.is_empty())
         .map(|s| format!("（{s}）"))
         .unwrap_or_default();
+    if name.is_empty() {
+        return format!("{what}{topics}");
+    }
     format!("{name} の{what}{topics}")
 }
 
@@ -103,6 +109,8 @@ pub struct Notifier {
     alerted: bool,
     /// 前に見た時刻
     last_tick: Option<SystemTime>,
+    /// 学びの棚卸しを促すと知らせた（learning.due が立っている間）
+    tidy_due: bool,
 }
 
 impl Notifier {
@@ -131,6 +139,39 @@ impl Notifier {
             return Some(("本体につながりません".into(), format!("{target}（本体の Mac が起きているか、本体が動いているかを確かめてください）")));
         }
         None
+    }
+
+    /// `/api/status` の学びの棚卸し（learning）を見て、促す通知（due が立ったときだけ）
+    pub fn learning(&mut self, api: &Value) -> Option<Message> {
+        let l = api.get("learning")?;
+        let due = l.get("due").and_then(Value::as_bool).unwrap_or(false);
+        let was = std::mem::replace(&mut self.tidy_due, due);
+        if !due || was {
+            return None;
+        }
+        let limit = l.get("limit_kb").and_then(Value::as_f64).unwrap_or(40.0);
+        let over: Vec<String> = l
+            .get("files")
+            .and_then(Value::as_array)
+            .map(|fs| {
+                fs.iter()
+                    .filter(|f| f.get("over").and_then(Value::as_bool).unwrap_or(false))
+                    .map(|f| {
+                        let kind = match f.get("key").and_then(Value::as_str) {
+                            Some("cut") => "カット",
+                            Some("short") => "ショート",
+                            _ => "",
+                        };
+                        let kb = f.get("rules_bytes").and_then(Value::as_f64).unwrap_or(0.0) / 1024.0;
+                        format!("{kind}の学び {kb:.0}KB")
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Some((
+            "学びの棚卸しをおすすめします".into(),
+            format!("{}（目安 {limit}KB）。ME Hub の「棚卸し」で案を作れます", over.join("・")),
+        ))
     }
 
     /// `/api/status` を見て、依頼の一覧を読む必要があるか（最後に知らせたものより後に終わった依頼がある）。
@@ -178,6 +219,21 @@ mod tests {
 
     fn api(last: &str) -> Value {
         json!({"notify": {"done": false, "error": false}, "jobs": {"last": {"finished": last}}})
+    }
+
+    #[test]
+    fn tidy_due_notifies_once() {
+        let mut n = Notifier::new(String::new());
+        let due = |d: bool| json!({"learning": {"due": d, "draft": false, "limit_kb": 40, "last": null,
+            "files": [{"key": "cut", "name": "cut_learning.md", "rules_bytes": 122880, "total_bytes": 263750, "over": true}]}});
+        let m = n.learning(&due(true)).expect("立ったら知らせる");
+        assert_eq!(m.0, "学びの棚卸しをおすすめします");
+        assert!(m.1.starts_with("カットの学び 120KB（目安 40KB）"), "{}", m.1);
+        assert!(n.learning(&due(true)).is_none(), "立っている間は 1 回だけ");
+        assert!(n.learning(&due(false)).is_none());
+        assert!(n.learning(&due(true)).is_some(), "倒れてからまた立てば知らせる");
+        assert!(n.learning(&json!({})).is_none(), "前の本体（learning が無い）");
+        assert_eq!(job_label(&json!({"action": "tidy", "video": ""})), "学びの棚卸しの案");
     }
 
     #[test]

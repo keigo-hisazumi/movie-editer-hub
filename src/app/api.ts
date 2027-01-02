@@ -3,11 +3,23 @@
  * 合言葉の要る API（準備・起動し直す）は Rust の側（body_call）で呼ぶ（src/lib/native.ts）。
  * 編集（edit.json・ショート）の API は ME Studio が使う（Hub は使わない）
  */
-import type { JobItem, LearningDoc, ServeStatus, SourceItem, TrashItem, TrashRestore, VideoDoc } from 'movie-editer-schema';
+import type {
+  JobItem,
+  LearningArchive,
+  LearningDoc,
+  ServeStatus,
+  SourceItem,
+  TidyApplied,
+  TidyDraft,
+  TidySummary,
+  TrashItem,
+  TrashRestore,
+  VideoDoc,
+} from 'movie-editer-schema';
 import { httpRequest, type HttpResponse } from '../lib/native';
 
-export type { JobItem, LearningDoc, SourceItem, TrashItem, VideoDoc };
-export type JobAction = 'topics' | 'cut' | 'learn' | 'short' | 'voice';
+export type { JobItem, LearningArchive, LearningDoc, SourceItem, TidyDraft, TidySummary, TrashItem, VideoDoc };
+export type JobAction = 'topics' | 'cut' | 'learn' | 'short' | 'voice' | 'tidy';
 
 export const TIMEOUT_MS = 15_000;
 
@@ -111,6 +123,36 @@ export class Api {
   /** ゴミ箱のものを元の場所に戻す（元の場所に同じ名前のものがあれば ApiError 409） */
   restoreTrash(id: string): Promise<TrashRestore> {
     return this.call('/api/trash/restore', 'POST', { id });
+  }
+
+  /** 学びの棚卸しの要約（前の本体は ApiError 404） */
+  tidy(): Promise<TidySummary> {
+    return this.call('/api/learning/tidy');
+  }
+
+  /** 棚卸しの案を作る依頼（動画は使わない。同じ依頼が待ち・処理中ならそれが返る） */
+  requestTidy(): Promise<JobItem> {
+    return this.call('/api/jobs', 'POST', { action: 'tidy' });
+  }
+
+  /** 棚卸しの案（変更点・今の中身・案の中身・控えに足す中身。無ければ ApiError 404） */
+  tidyDraft(): Promise<TidyDraft> {
+    return this.call('/api/learning/tidy/draft', 'GET', undefined, 60_000);
+  }
+
+  /** 案を反映する（前の版は本体の _棚卸し/前の版/ に残る。案が古ければ ApiError 409） */
+  applyTidy(): Promise<TidyApplied> {
+    return this.call('/api/learning/tidy/apply', 'POST', {}, 60_000);
+  }
+
+  /** 見送る（今より大きくなるまで促さない） */
+  dismissTidy(): Promise<TidySummary> {
+    return this.call('/api/learning/tidy/dismiss', 'POST', {});
+  }
+
+  /** 控え（棚卸しで移した古い事例。/cut・/short は読まない） */
+  learningArchive(): Promise<LearningArchive> {
+    return this.call('/api/learning/archive', 'GET', undefined, 60_000);
   }
 
   /** 出力一覧（Viewer が Firestore の videos から読むものと同じ VideoDoc） */

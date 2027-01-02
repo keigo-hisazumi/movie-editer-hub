@@ -4,6 +4,7 @@
  * - 元動画・出力一覧・学習：ME Viewer と同じ画面（src/screens/。Viewer は縦に並べ、Hub は 1 つずつ出す）と、
  *   動画ごとのページ。依頼を出す・取り消す・カットを捨てる・声を作り直す・
  *   カットを ME Studio で開く（mestudio:// のリンク。本体の URL も渡すので、Studio に URL の設定は要らない）
+ * - 棚卸し：学び（cut_learning.md・short_learning.md）が目安を超えたら上の知らせで促し、案を作って確かめてから反映する（tidy.ts）
  * - ゴミ箱：「削除」したカットの一覧と、元の場所に戻す（trash.ts）
  * - 準備：本体が確かめた環境と、直すのを本体に頼むボタン（prepare.ts）
  * - 設定：本体の URL・合言葉・ログイン時に起動する・素材のフォルダ（folders.ts）・このアプリの版
@@ -34,12 +35,19 @@ import { FolderSettingsView } from './folders';
 import { ApiPort } from './port';
 import { Prepare } from './prepare';
 import { scopeCss } from './scope-css';
+import { TidyView, tidyNotice } from './tidy';
 import { TrashView } from './trash';
 
 /** 上のタブ（元動画・出力一覧・学習は一覧の画面、ほかは Hub だけの画面） */
-export type HubTab = IndexTab | 'trash' | 'prepare' | 'settings';
-type Panel = 'trash' | 'prepare' | 'settings';
-export const HUB_TABS: [HubTab, string][] = [...INDEX_TABS, ['trash', 'ゴミ箱'], ['prepare', '準備'], ['settings', '設定']];
+export type HubTab = IndexTab | 'tidy' | 'trash' | 'prepare' | 'settings';
+type Panel = 'tidy' | 'trash' | 'prepare' | 'settings';
+export const HUB_TABS: [HubTab, string][] = [
+  ...INDEX_TABS,
+  ['tidy', '棚卸し'],
+  ['trash', 'ゴミ箱'],
+  ['prepare', '準備'],
+  ['settings', '設定'],
+];
 
 export const DEFAULT_URL = 'http://127.0.0.1:8765';
 
@@ -86,6 +94,7 @@ export class Home {
   readonly port: ApiPort;
   readonly prepare: Prepare;
   readonly trash: TrashView;
+  readonly tidy: TidyView;
   /** いま出しているタブ */
   tab: HubTab = 'sources';
   api: Api;
@@ -94,6 +103,10 @@ export class Home {
   private status: HubStatus | null = null;
   private appUpdate = false;
   private failed = false;
+  /** 上の知らせのボタンで開く画面 */
+  private noticeTarget: 'prepare' | 'tidy' = 'prepare';
+  /** 棚卸しの画面を読み直すかを決める、前に見た本体の様子（案の有無・処理中の依頼） */
+  private tidyKey = '';
 
   constructor(private readonly deps: HomeDeps = {}) {
     installViewerCss();
@@ -106,7 +119,7 @@ export class Home {
         ([t, label]) => `<button type="button" role="tab" data-tab="${t}">${label}</button>`,
       ).join('')}</nav></header>
       <main>
-        <div class="notice" hidden><span class="text"></span><button type="button" class="small open-prepare">準備を開く</button></div>
+        <div class="notice" hidden><span class="text"></span><button type="button" class="small open-notice">準備を開く</button></div>
         <div class="status"></div>
         <div class="crumbs"><span class="crumb"></span><span class="nav"></span></div>
         <section class="conn panel" hidden>
@@ -142,6 +155,8 @@ export class Home {
     this.conn.after(this.prepare.el);
     this.trash = new TrashView({ api: () => this.api, refresh: () => this.port.refresh(), warn: (t, x) => domDialogs.warn(t, x) });
     this.prepare.el.after(this.trash.el);
+    this.tidy = new TidyView({ api: () => this.api, warn: (t, x) => domDialogs.warn(t, x), ask: (text, ok) => ask(text, ok) });
+    this.trash.el.after(this.tidy.el);
     this.port = new ApiPort(
       () => this.api,
       () => document.visibilityState !== 'hidden' && !this.el.classList.contains('settings-open'),
@@ -199,7 +214,7 @@ export class Home {
     for (const b of this.el.querySelectorAll<HTMLButtonElement>('.hub-tabs button')) {
       b.addEventListener('click', () => this.select(b.dataset.tab as HubTab));
     }
-    this.el.querySelector('.open-prepare')!.addEventListener('click', () => this.openPrepare());
+    this.el.querySelector('.open-notice')!.addEventListener('click', () => this.select(this.noticeTarget));
     this.markTab(this.tab);
     if (inTauri()) {
       void listen<HubStatus>('hub://status', (e) => this.showService(e.payload));
@@ -215,7 +230,7 @@ export class Home {
 
   /** 一覧でない画面（ゴミ箱・準備・設定）を開いているか */
   get panelOpen(): boolean {
-    return !this.conn.hidden || !this.prepare.el.hidden || !this.trash.el.hidden;
+    return !this.conn.hidden || !this.prepare.el.hidden || !this.trash.el.hidden || !this.tidy.el.hidden;
   }
 
   /** 上のタブを押した */
@@ -225,6 +240,11 @@ export class Home {
     if (tab === 'trash') {
       this.showPanel('trash');
       void this.trash.load();
+      return;
+    }
+    if (tab === 'tidy') {
+      this.showPanel('tidy');
+      void this.tidy.load();
       return;
     }
     const wasPanel = this.panelOpen;
@@ -269,6 +289,7 @@ export class Home {
     this.conn.hidden = panel !== 'settings';
     this.prepare.el.hidden = panel !== 'prepare';
     this.trash.el.hidden = panel !== 'trash';
+    this.tidy.el.hidden = panel !== 'tidy';
     const open = panel !== null;
     this.el.classList.toggle('settings-open', open);
     for (const el of [this.screens.body, this.el.querySelector<HTMLElement>('.crumbs')!]) el.hidden = open;
@@ -352,11 +373,24 @@ export class Home {
     this.el.querySelector('.service .line')!.innerHTML = lines.map(esc).join('・');
     const bad = s?.mode === 'disconnected' || (s?.api?.storage && !s.api.storage.ok);
     this.el.querySelector('.service')!.classList.toggle('warn', !!bad || !!s?.api?.outdated);
-    const text = s?.mode === 'connected' ? upkeepNotice(s.api, this.appUpdate) : this.appUpdate ? upkeepNotice(null, true) : null;
+    const up = s?.mode === 'connected' ? upkeepNotice(s.api, this.appUpdate) : this.appUpdate ? upkeepNotice(null, true) : null;
+    // 準備の知らせが先。無ければ学びの棚卸し（目安を超えた・案ができた）
+    const tidy = s?.mode === 'connected' && !up ? tidyNotice(s.api?.learning) : null;
+    const text = up ?? tidy;
+    this.noticeTarget = up ? 'prepare' : 'tidy';
     const notice = this.el.querySelector<HTMLElement>('.notice')!;
     notice.hidden = !text;
-    notice.classList.toggle('error', s?.api?.upkeep?.ok === false);
+    notice.classList.toggle('error', !!up && s?.api?.upkeep?.ok === false);
     notice.querySelector('.text')!.textContent = text ?? '';
+    notice.querySelector('.open-notice')!.textContent = up ? '準備を開く' : '棚卸しを開く';
+    // 棚卸しの画面を開いている間に、案ができた・依頼が終わった：読み直す
+    const run = s?.api?.jobs?.running;
+    const key = JSON.stringify([s?.api?.learning?.draft, s?.api?.learning?.due, run?.action === 'tidy' ? run.id : '', s?.api?.jobs?.last?.finished]);
+    if (key !== this.tidyKey) {
+      const first = !this.tidyKey;
+      this.tidyKey = key;
+      if (!first && !this.tidy.el.hidden) void this.tidy.load();
+    }
     this.el.querySelector<HTMLButtonElement>('.restart')!.hidden = !(s?.mode === 'connected' && !!s.api?.restart && !!s.api?.outdated);
     // つながらなかった本体につながった（スリープから戻った・ドライブがつながったなど）：一覧を読み直す
     if (s?.mode === 'connected' && this.failed) void this.reconnect(0);
