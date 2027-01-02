@@ -54,11 +54,11 @@ export function videoRequests(requests: RequestDoc[], rel: string | null, name: 
   return requests.filter((r) => r.action !== 'scan' && (r.video === rel || r.video === name));
 }
 
-/** トピックごとの処理待ち・処理中の依頼（cut・learn・short） */
+/** トピックごとの処理待ち・処理中の依頼（cut・learn・short・delete・recut） */
 export function activeByTopic(requests: RequestDoc[]): Map<number, RequestDoc> {
   const m = new Map<number, RequestDoc>();
   for (const r of requests) {
-    if (!isActive(r) || !['cut', 'learn', 'short'].includes(r.action)) continue;
+    if (!isActive(r) || !['cut', 'learn', 'short', 'delete', 'recut'].includes(r.action)) continue;
     for (const t of r.topics ?? []) if (!m.has(t)) m.set(t, r);
   }
   return m;

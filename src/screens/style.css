@@ -90,6 +90,8 @@ button.danger{color:var(--warn)}
 .tl-s{font-size:12px;color:var(--muted);text-align:right;white-space:nowrap}
 .tl-row button{min-width:4.2em}
 .tl-row.dn,.tl-row.dn .tl-t{color:var(--muted)}
+/* スマホ：ボタンが入りきらなければ次の行の右に寄せる（題が縦 1 文字ずつにつぶれないように） */
+@media (max-width:640px){.tl-row{flex-wrap:wrap;row-gap:4px}.tl-t{flex:1 1 12em}.tl-s{margin-left:auto}}
 
 @media (max-width:640px){
   main{padding:12px}

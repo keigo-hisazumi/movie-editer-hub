@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Screens, type ScreenPort } from '../../src/screens/screens';
+import { recutText, Screens, type ScreenPort } from '../../src/screens/screens';
 import type { RequestDoc, SourcesDoc } from '../../src/screens/types';
 
 /** Firestore の代わり（ME Viewer の窓口と同じ形）。すぐに読めたことにする */
@@ -112,6 +112,19 @@ describe('動画一覧の「一覧を見る」', () => {
     m.body.querySelector<HTMLButtonElement>('[data-list="a"]')!.click();
     expect(m.body.querySelector('.tlist')).toBeNull();
     m.s.stop();
+  });
+
+  it('「作り直す」は Hub でも Viewer でも依頼（recut）。確かめでゴミ箱に移すと伝える', async () => {
+    for (const actions of [{ removeByRequest: true }, { open: () => undefined, remove: async () => undefined }]) {
+      const m = mount2(actions);
+      expect(m.body.querySelector('[data-recut="4"]')).toBeNull(); // Premiere 作成済みには出さない
+      m.body.querySelector<HTMLButtonElement>('[data-recut="3"]')!.click();
+      await flush();
+      expect(m.sent).toEqual([['recut', '202612/a.mp4', [3]]]);
+      m.s.stop();
+    }
+    expect(recutText(3, undefined)).toContain('topic_03/');
+    expect(recutText(3, undefined)).toContain('_ゴミ箱');
   });
 
   it('ME Hub：「開く」「削除」は本体に頼む', async () => {

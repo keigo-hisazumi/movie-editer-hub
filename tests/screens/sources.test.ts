@@ -122,12 +122,15 @@ describe('一覧を見る（トピックの一覧）', () => {
     expect(r[3]).toContain('カット済み（版 3）');
     expect(r[3]).toContain('data-open=9');
     expect(r[3]).toContain('data-delete=9 data-name="a" data-video="202610/a.mp4"');
+    expect(r[3]).toContain('data-recut=9 data-name="a" data-video="202610/a.mp4"');
+    expect(r[2]).not.toContain('data-recut');
     expect(r[3]).not.toContain('data-stage=learn');
   });
   it('開けないとき（ME Viewer）は「開く」を出さない', () => {
     const html = topicList(s, vdata, [], { remove: true });
     expect(html).not.toContain('data-open');
     expect(html).toContain('data-delete=9');
+    expect(html).toContain('data-recut=9');
   });
   it('処理中のトピックはボタンの代わりに依頼の状態を出す', () => {
     const html = topicList(s, vdata, [req({ action: 'learn', video: '202610/a.mp4', topics: [7], status: 'running' })], { open: true, remove: true });

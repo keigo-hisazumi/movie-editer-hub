@@ -109,6 +109,15 @@ export function removeText(topic: number, tc: TopicCut | undefined): string {
   return `トピック ${topic} のカット（${dir}/ の中身すべて：${parts.join('・')}）を出力フォルダの _ゴミ箱 に移します。よいですか？\n（30 日たつと消えます。それまでは ME Hub の「ゴミ箱」から戻せます）`;
 }
 
+/** トピック番号 → カットを作り直すときの確かめの文（今のカットをゴミ箱に移してから /cut） */
+export function recutText(topic: number, tc: TopicCut | undefined): string {
+  const dir = tc?.name ?? `topic_${String(topic).padStart(2, '0')}`;
+  return (
+    `トピック ${topic} のカットを作り直します。今のカット（${dir}/ の中身すべて：studio で直した字幕も）を出力フォルダの _ゴミ箱 に移してから、新しく作ります。よいですか？\n` +
+    '（30 日たつと消えます。それまでは ME Hub の「ゴミ箱」から戻せます）'
+  );
+}
+
 export class Screens {
   readonly crumb: HTMLElement;
   readonly nav: HTMLElement;
@@ -459,6 +468,17 @@ export class Screens {
       void (async () => {
         if (d.redo && !(await this.opts.ask(`${video} のトピック（topics.yaml）を作り直します（今のファイルは書き換わります）。${warn}よいですか？`))) return;
         await this.send('topics', video, undefined, button);
+      })();
+      return;
+    }
+    if (d.recut !== undefined && d.video && name) {
+      // 動画一覧の「一覧を見る」の「作り直す」（Hub も Viewer も依頼 recut）
+      const topic = Number(d.recut);
+      const video = d.video;
+      const tc = this.videoData().get(name) ? topicCuts(this.videoData().get(name)!).get(topic) : undefined;
+      void (async () => {
+        if (!(await this.opts.ask(recutText(topic, tc), '作り直す'))) return;
+        await this.send('recut', video, [topic], button);
       })();
       return;
     }
