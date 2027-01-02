@@ -44,6 +44,8 @@ export interface ScreenActions {
   remove?(name: string, topic: number): Promise<void>;
   /** 待ちの依頼を取り消す */
   cancel?(id: string): Promise<void>;
+  /** remove が無いとき、「削除」を依頼（delete）で頼む（Viewer。Mac の本体が _ゴミ箱 に移す） */
+  removeByRequest?: boolean;
   /** 「声を作り直す」を出す（依頼は addRequest の voice） */
   voice?: boolean;
 }
@@ -104,7 +106,7 @@ export function removeText(topic: number, tc: TopicCut | undefined): string {
   if (tc?.memo) parts.push('ショート');
   if (tc?.learn) parts.push('学習の記録（学んだことは cut_learning.md などに残ります）');
   parts.push('Premiere のプロジェクト');
-  return `トピック ${topic} のカット（${dir}/ の中身すべて：${parts.join('・')}）を出力フォルダの _ゴミ箱 に移します。よいですか？\n（30 日たつと消えます。それまでは Finder で _ゴミ箱 から戻せます）`;
+  return `トピック ${topic} のカット（${dir}/ の中身すべて：${parts.join('・')}）を出力フォルダの _ゴミ箱 に移します。よいですか？\n（30 日たつと消えます。それまでは ME Hub の「ゴミ箱」から戻せます）`;
 }
 
 export class Screens {
@@ -119,6 +121,7 @@ export class Screens {
   private folds: FoldState | null = null;
   private readonly checked = new Set<number>();
   private open: Set<string> | null = null; // 元動画の開いているフォルダ
+  private readonly expanded = new Set<string>(); // 「一覧を見る」を開いている動画（動画名）
   private pendingHash = '';
   // 一覧のページ
   private videos: VideoDoc[] | undefined;
@@ -141,7 +144,7 @@ export class Screens {
     this.nav = els.nav;
     this.body = els.body;
     const a = opts.actions ?? {};
-    this.caps = { open: !!a.open, remove: !!a.remove, cancel: !!a.cancel, voice: !!a.voice };
+    this.caps = { open: !!a.open, remove: !!a.remove || !!a.removeByRequest, cancel: !!a.cancel, voice: !!a.voice };
     for (const el of new Set([this.crumb, this.nav, this.body])) el.addEventListener('click', (e) => this.onClick(e));
     this.body.addEventListener('change', (e) => this.onChange(e));
     // 元動画のフォルダの開け閉めを覚える（toggle は伝わらない（バブリングしない）ので capture で拾う）
@@ -269,6 +272,7 @@ export class Screens {
       }
     };
     const outputs = new Set((this.videos ?? []).map((d) => d.name));
+    const list = { data: this.videoData(), expanded: this.expanded, requests: this.requests ?? [], caps: this.caps };
     box(
       'sources-box',
       this.errors.sources
@@ -279,6 +283,7 @@ export class Screens {
               note: this.opts.sourcesNote,
               reloadOnly: !!this.opts.port.refresh,
               caps: this.caps,
+              list,
               ...(this.opts.tabbed ? { title: '動画一覧', noHistory: true } : {}),
             }),
     );
@@ -304,6 +309,20 @@ export class Screens {
       'learning-box',
       this.errors.learning ? `<h2 id=learning>学習</h2><p class=err>${esc(this.errors.learning)}</p>` : learningBody(this.learning),
     );
+  }
+
+  /** 出力一覧の動画名 → data（読めないもの・新しい形式のものは入れない） */
+  private videoData(): Map<string, VideoData> {
+    const m = new Map<string, VideoData>();
+    for (const d of this.videos ?? []) {
+      try {
+        const v = JSON.parse(d.data) as VideoData;
+        if (v.schema <= SCHEMA) m.set(d.name, v);
+      } catch {
+        // 読めない動画は一覧を出さない
+      }
+    }
+    return m;
   }
 
   private drawVideo(name: string): void {
@@ -390,14 +409,22 @@ export class Screens {
       this.folds.setAll(this.body, d.foldAll);
       return;
     }
-    if (d.open !== undefined && act.open && this.route.kind === 'video') {
-      ev.preventDefault(); // カードの summary の中なので、開け閉めしない
-      act.open(this.route.name, Number(d.open));
+    // 動画一覧の「一覧を見る」の行のボタンは data-name・data-video（元動画の相対パス）を持つ
+    const name = d.name ?? (this.route.kind === 'video' ? this.route.name : null);
+    if (d.list !== undefined) {
+      if (this.expanded.has(d.list)) this.expanded.delete(d.list);
+      else this.expanded.add(d.list);
+      this.draw();
       return;
     }
-    if (d.delete !== undefined && act.remove && this.route.kind === 'video') {
+    if (d.open !== undefined && act.open && name) {
+      ev.preventDefault(); // カードの summary の中なので、開け閉めしない
+      act.open(name, Number(d.open));
+      return;
+    }
+    if (d.delete !== undefined && this.caps.remove && name) {
       ev.preventDefault();
-      void this.remove(this.route.name, Number(d.delete), button);
+      void this.remove(name, Number(d.delete), button, d.video ?? this.ctx?.rel ?? null);
       return;
     }
     if (d.cancel && act.cancel) {
@@ -433,6 +460,11 @@ export class Screens {
         if (d.redo && !(await this.opts.ask(`${video} のトピック（topics.yaml）を作り直します（今のファイルは書き換わります）。${warn}よいですか？`))) return;
         await this.send('topics', video, undefined, button);
       })();
+      return;
+    }
+    if (d.stage === 'learn' && d.video && d.name) {
+      // 動画一覧の「一覧を見る」の「学習」
+      void this.send('learn', d.video, [Number(d.topic)], button);
       return;
     }
     if (!d.stage || !this.data || !this.ctx?.rel) return;
@@ -474,12 +506,17 @@ export class Screens {
     }
   }
 
-  /** ボツにしたカット（topic_XX/）を捨てる（確かめてから） */
-  async remove(name: string, topic: number, button?: HTMLButtonElement): Promise<boolean> {
-    const remove = this.opts.actions?.remove;
-    if (!remove) return false;
-    const tc = this.data ? topicCuts(this.data).get(topic) : undefined;
+  /**
+   * ボツにしたカット（topic_XX/）を捨てる（確かめてから）。Hub は本体の API、Viewer は依頼（delete。rel は元動画の相対パス）
+   */
+  async remove(name: string, topic: number, button?: HTMLButtonElement, rel: string | null = null): Promise<boolean> {
+    const act = this.opts.actions ?? {};
+    const remove = act.remove;
+    if (!remove && !(act.removeByRequest && rel)) return false;
+    const data = this.route.kind === 'video' ? this.data : (this.videoData().get(name) ?? null);
+    const tc = data ? topicCuts(data).get(topic) : undefined;
     if (!(await this.opts.ask(removeText(topic, tc), '削除'))) return false;
+    if (!remove) return this.send('delete', rel!, [topic], button);
     if (button) button.disabled = true;
     try {
       await remove(name, topic);
