@@ -57,7 +57,7 @@ export function statusChip(r: RequestDoc): string {
   return "<span class='chip warn'>エラー</span>";
 }
 
-/** 動画一覧の札（人の番＝選ぶ・編集はアクセントの枠、ほかは灰色） */
+/** 動画一覧の札（編集だけアクセントの枠、ほかは灰色。選ぶは枠だけの「トピックを選ぶ」ボタンで見分ける） */
 export type Stage = 'todo' | 'busy' | 'pick' | 'edit' | 'done';
 const STAGE_LABEL: Record<Stage, string> = { todo: '未作成', busy: '処理中', pick: '選ぶ', edit: '編集', done: '完了' };
 
@@ -136,7 +136,8 @@ function sourceRow(s: SourceItem, active: RequestDoc | undefined, base: string, 
         ? `トピック ${s.topics}`
         : '';
   const count = under === 'edit' || under === 'done' ? `<span class=sub><b>${s.learned ?? 0}/${cuts}</b> 編集済み</span>` : '';
-  const badge = `<span class="stage${stage === 'pick' || stage === 'edit' ? ' on' : ''}">${STAGE_LABEL[stage]}</span>${
+  // アクセントの枠は「編集」だけ（「選ぶ」は灰色の札と、枠だけの「トピックを選ぶ」で見分ける）
+  const badge = `<span class="stage${stage === 'edit' ? ' on' : ''}">${STAGE_LABEL[stage]}</span>${
     sub ? `<span class=sub>${esc(sub)}</span>` : ''
   }${count}`;
   const v = list?.data.get(s.name);
@@ -146,7 +147,7 @@ function sourceRow(s: SourceItem, active: RequestDoc | undefined, base: string, 
   if (stage === 'todo') {
     action = `<button class='primary small' data-request=topics data-video="${esc(s.rel)}" data-redo="">トピックを作る</button>`;
   } else if (stage === 'pick' && hasOutput) {
-    action = `<a class='button primary small' href="${esc(videoUrl(base, s.name))}#topics">トピックを選ぶ</a>`;
+    action = `<a class='button outline small' href="${esc(videoUrl(base, s.name))}#topics">トピックを選ぶ</a>`;
   } else if ((stage === 'edit' || (topicBusy && under === 'edit')) && v) {
     const on = list!.expanded.has(s.name);
     action =
